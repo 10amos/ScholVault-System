@@ -1,0 +1,33 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# JavaScript
+node_modules/
+.next/
+out/
+coverage/
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.sqlite3
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+celerybeat-schedule*
+.coverage
+htmlcov/
+backend/dev-emails/
+
+# Editor and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
