@@ -1,10 +1,5 @@
-import { PagePlaceholder } from "@/components/PagePlaceholder";
+import { SchoolDashboard } from "@/features/management/SchoolDashboard";
 
 export default function AdminDashboardPage() {
-  return (
-    <PagePlaceholder
-      description="A future overview for school administrators."
-      title="Administration dashboard"
-    />
-  );
+  return <SchoolDashboard />;
 }

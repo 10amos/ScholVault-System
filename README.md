@@ -1,6 +1,6 @@
 # ScholVault
 
-ScholVault is a multi-school fee management and payment automation platform. This repository contains the Dockerized development foundation, Phase 2's relational schema and tenant safeguards, and Phase 3's cookie-based authentication, invitation, account-management, and role authorization workflows. Wallet processing, payment-provider integrations, and automated tuition deductions are not implemented yet.
+ScholVault is a multi-school fee management and payment automation platform. This repository contains the Dockerized development foundation, Phase 2's relational schema and tenant safeguards, Phase 3's cookie-based authentication and authorization, Phase 4's school management and invoicing workflows, and an incremental Phase 5 wallet ledger and Paystack sandbox deposit flow. Refunds, reconciliation, virtual accounts, automated tuition deductions, and live payment processing are not implemented.
 
 ## Technology
 
@@ -148,7 +148,7 @@ financial totals, fee history, and invoice/audit immutability.
 See [docs/database-schema.md](./docs/database-schema.md) for relationships,
 tenant isolation, constraints, indexing, and the Mermaid ER diagram.
 
-## Phase 3 authentication foundation
+## Phase 3 authentication and authorization
 
 The API uses Django password hashing and SimpleJWT access/refresh tokens in
 HttpOnly cookies; token values are not exposed to browser JavaScript. Refresh
@@ -162,8 +162,34 @@ accountant, and teacher routes; backend permissions remain authoritative.
 
 See [docs/api-conventions.md](./docs/api-conventions.md) for endpoint payloads,
 response shapes, cookie/CSRF behavior, permissions, and development email
-testing. This foundation does not yet include every business workflow
-described in future phases.
+testing. ## Phase 4 school management
+
+Phase 4 adds school profile/settings/dashboard APIs, student registration and
+lifecycle history, parent invitations and parent-student links, academic
+sessions/terms/classes, effective-dated fee configuration, invoice draft,
+issue/cancel, bulk generation and PDF workflows, and immutable administrative
+payment allocations. School-owned reads and writes remain scoped to the
+authenticated active-school membership. Parent APIs expose only verified
+relationships and assigned invoices; accountants receive financial access
+without school-wide role-management permissions.
+
+The payment allocation endpoint records manually verified payments only. It
+does not itself connect to a payment provider.
+See [docs/phase-4-school-management.md](./docs/phase-4-school-management.md)
+for the endpoint inventory, permissions, invoice rules, frontend routes,
+migrations, validation commands, and outstanding limitations.
+
+## Phase 5 wallet and sandbox deposits
+
+Parent wallets, a double-entry immutable ledger, parent wallet views, and a
+Paystack-hosted sandbox deposit path are implemented incrementally. The
+backend verifies transactions directly with Paystack before posting deposits;
+signed webhooks are deduplicated and never treated as proof of payment by
+themselves. See
+[docs/phase-5-wallet-payments.md](./docs/phase-5-wallet-payments.md) for the
+implemented endpoints, local sandbox setup, workflow, and deferred compliance
+and financial modules. Do not configure live credentials or accept funds from
+this development implementation.
 
 ## Tests and checks
 

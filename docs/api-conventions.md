@@ -6,6 +6,10 @@
   validated active-school membership. Never trust a client-supplied school ID
   without checking the corresponding membership.
 - Return structured 4xx responses for invalid or unauthorized requests.
+- School-owned API resources resolve their tenant from the authenticated
+  active-school membership. List endpoints support optional `limit` and
+  `offset` pagination without changing the existing unpaginated response when
+  `limit` is omitted.
 - Restrict browser origins with `CORS_ALLOWED_ORIGINS`; credentialed browser
   requests are enabled for the configured origins.
 - `GET /api/v1/health/` returns
@@ -176,3 +180,62 @@ school is authoritative.
 The development email backend writes messages to the ignored
 `backend/dev-emails/` directory. Production should configure an SMTP backend,
 HTTPS, explicit trusted origins, and secure cookie settings.
+
+## School-management APIs
+
+Phase 4 API routes, payload requirements, lifecycle rules, frontend routes,
+and payment-placeholder limitations are documented in
+[phase-4-school-management.md](./phase-4-school-management.md). The principal
+resource families are `/schools/`, `/students/`, `/parents/`, `/academics/`,
+`/fees/`, `/invoices/`, and `/payments/allocations/`. Financial and
+administrator write operations require the appropriate active-school role;
+parent reads are restricted to linked students and invoices.
+
+### Platform dashboard
+
+`GET /api/v1/schools/platform-overview/` is restricted to authenticated
+Django platform superusers (`is_superuser=True`); a school-level
+`SUPER_ADMIN` membership alone does not grant access. It returns counts of
+schools by account status and a paginated, searchable directory containing
+only school name, code, location, status, and creation time. Optional
+`limit`/`offset` parameters use the standard limit-offset convention; `search`
+matches school name, code, city, or state, and optional `status` filters the
+directory by account status. The summary counts are platform-wide and are
+unaffected by search or status filters.
+
+This school-registry endpoint intentionally excludes student and ledger
+records, school contact details, and street addresses. The platform payments
+endpoint below exposes verified Paystack deposit aggregates and stored webhook
+processing state. Provider uptime, settlement batches, and KYC reviews are not
+available as platform data.
+
+`POST /api/v1/schools/` is also restricted to platform superusers. It accepts a
+school name and unique code, with optional email, phone, street address, city,
+state, and country fields. The code is normalized to uppercase. Provisioning
+uses the existing school service to create the active tenant, default
+NGN/Africa-Lagos settings, and an audit record. The response contains only the
+school-directory summary fields; it does not create or invite a school
+administrator. Staff invitations remain a separate active-school operation.
+
+### Platform payment gateway overview
+
+`GET /api/v1/payments/platform-overview/` is restricted to authenticated
+Django platform superusers. It reports verified Paystack wallet deposits from
+the preceding 24 hours, webhook event processing counts, sandbox credential
+configuration state, and a paginated webhook-event directory. Optional
+`limit`/`offset` parameters use limit-offset pagination; `search` matches the
+event key, provider, event type, payment reference, or related school name;
+`status` accepts `RECEIVED`, `PROCESSED`, or `REJECTED`.
+
+The endpoint never returns provider credentials, raw webhook payloads, or
+personal payment data. The deposit aggregate includes only `SUCCESSFUL`
+Paystack intents with a backend verification timestamp. Webhook processing
+rate is computed from stored events; provider uptime and API latency are not
+measured. Providus virtual accounts and NIBSS settlement are not integrated.
+This endpoint does not ping providers, retry webhooks, configure integrations,
+or create settlement batches.
+
+There is no cross-school payout-batch workflow or school KYC data model yet.
+The super-admin settlement and compliance routes therefore show explicit
+unavailable states and disable release, review, and export actions until their
+backend workflows and permissions exist.

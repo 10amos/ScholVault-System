@@ -1,6 +1,10 @@
-const API_BASE_URL = (
+export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1"
 ).replace(/\/+$/, "");
+
+export function apiUrl(path: string) {
+  return `${API_BASE_URL}${path}`;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -34,7 +38,7 @@ async function getCsrfToken() {
     return csrfRequest;
   }
   csrfRequest = (async () => {
-    const response = await fetch(`${API_BASE_URL}/auth/csrf/`, {
+    const response = await fetch(apiUrl("/auth/csrf/"), {
       method: "GET",
       credentials: "include",
       headers: { Accept: "application/json" },
@@ -55,7 +59,7 @@ async function getCsrfToken() {
 
 async function refreshSession() {
   const token = await getCsrfToken();
-  const response = await fetch(`${API_BASE_URL}/auth/refresh/`, {
+  const response = await fetch(apiUrl("/auth/refresh/"), {
     method: "POST",
     credentials: "include",
     headers: {
@@ -117,7 +121,7 @@ async function request<T>(
     headers.set("X-CSRFToken", await getCsrfToken());
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(apiUrl(path), {
     ...init,
     method,
     headers,

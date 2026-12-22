@@ -47,8 +47,10 @@ def generate_invoice(
     due_date,
     items,
     discount=Decimal("0.00"),
+    issue=True,
     actor=None,
 ):
+    student = type(student).objects.select_for_update().get(pk=student.pk)
     if student.school_id != school.pk or parent.school_id != school.pk:
         raise ValidationError("Invoice parties must belong to the invoice school.")
     if academic_session.school_id != school.pk or term.school_id != school.pk:
@@ -64,6 +66,19 @@ def generate_invoice(
     ).exists():
         raise ValidationError("This parent is not linked to the invoiced student.")
     _authorize(actor, school)
+    if (
+        Invoice.objects.filter(
+            school=school,
+            student=student,
+            academic_session=academic_session,
+            term=term,
+        )
+        .exclude(status=Invoice.Status.CANCELLED)
+        .exists()
+    ):
+        raise ValidationError(
+            "An invoice already exists for this student, academic session, and term."
+        )
 
     prepared_items = []
     subtotal = Decimal("0.00")
@@ -72,6 +87,8 @@ def generate_invoice(
         quantity = item.get("quantity", 1)
         if fee_structure.school_id != school.pk:
             raise ValidationError("Fee structures must belong to the invoice school.")
+        if not fee_structure.is_active:
+            raise ValidationError("Archived fee structures cannot be invoiced.")
         if (
             fee_structure.academic_session_id != academic_session.pk
             or fee_structure.term_id != term.pk
@@ -139,7 +156,7 @@ def generate_invoice(
     invoice.discount = discount
     invoice.total_amount = _money(invoice.subtotal - discount)
     invoice.balance_due = _money(invoice.total_amount - invoice.amount_paid)
-    invoice.status = Invoice.Status.ISSUED
+    invoice.status = Invoice.Status.ISSUED if issue else Invoice.Status.DRAFT
     invoice.full_clean()
     invoice.save(
         update_fields=[
@@ -163,6 +180,70 @@ def generate_invoice(
             "discount": invoice.discount,
             "total_amount": invoice.total_amount,
         },
+    )
+    return invoice
+
+
+@transaction.atomic
+def issue_invoice(*, invoice_id, school, actor):
+    _authorize(actor, school)
+    invoice = Invoice.objects.select_for_update().for_school(school).get(pk=invoice_id)
+    if invoice.status != Invoice.Status.DRAFT:
+        raise ValidationError("Only draft invoices can be issued.")
+    if invoice.total_amount <= 0:
+        raise ValidationError("An invoice must have a positive total before issuing.")
+    previous = invoice.status
+    invoice.status = Invoice.Status.ISSUED
+    invoice.full_clean()
+    invoice.save(update_fields=["status", "updated_at"])
+    record_audit_log(
+        school=school,
+        user=actor,
+        action=AuditLog.Action.UPDATE,
+        instance=invoice,
+        previous_values={"status": previous},
+        new_values={"status": invoice.status},
+    )
+    return invoice
+
+
+@transaction.atomic
+def update_draft_invoice(*, invoice_id, school, actor, **changes):
+    _authorize(actor, school)
+    invoice = Invoice.objects.select_for_update().for_school(school).get(pk=invoice_id)
+    if invoice.status != Invoice.Status.DRAFT:
+        raise ValidationError("Only draft invoices can be edited.")
+    allowed = {"due_date", "discount"}
+    if not changes or changes.keys() - allowed:
+        raise ValidationError("Only draft due dates and discounts may be changed.")
+    previous = {field: getattr(invoice, field) for field in changes}
+    for field, value in changes.items():
+        setattr(invoice, field, value)
+    discount = _money(invoice.discount)
+    if discount < 0 or discount > invoice.subtotal:
+        raise ValidationError(
+            {"discount": "Discount must be between zero and subtotal."}
+        )
+    invoice.discount = discount
+    invoice.total_amount = _money(invoice.subtotal - discount)
+    invoice.balance_due = _money(invoice.total_amount - invoice.amount_paid)
+    invoice.full_clean()
+    invoice.save(
+        update_fields=[
+            "due_date",
+            "discount",
+            "total_amount",
+            "balance_due",
+            "updated_at",
+        ]
+    )
+    record_audit_log(
+        school=school,
+        user=actor,
+        action=AuditLog.Action.UPDATE,
+        instance=invoice,
+        previous_values=previous,
+        new_values=changes,
     )
     return invoice
 

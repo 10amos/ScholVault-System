@@ -1,4 +1,4 @@
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
 from apps.accounts.models import SchoolMembership
@@ -67,7 +67,9 @@ def update_school(school_id, *, actor, **changes):
         "logo",
     }
     if not changes or changes.keys() - allowed_fields:
-        raise ValueError("Only declared school configuration fields may be updated.")
+        raise ValidationError(
+            "Only declared school configuration fields may be updated."
+        )
 
     previous = {field: getattr(school, field) for field in changes}
     for field, value in changes.items():
@@ -83,3 +85,46 @@ def update_school(school_id, *, actor, **changes):
         new_values=changes,
     )
     return school
+
+
+@transaction.atomic
+def update_school_settings(*, school, actor, **changes):
+    if (
+        not SchoolMembership.objects.filter(
+            user=actor,
+            school=school,
+            is_active=True,
+            role__in=[
+                SchoolMembership.Role.SUPER_ADMIN,
+                SchoolMembership.Role.SCHOOL_ADMIN,
+            ],
+        ).exists()
+        and not actor.is_superuser
+    ):
+        raise PermissionDenied("You cannot update this school's settings.")
+    settings_record = SchoolSettings.objects.select_for_update().get(school=school)
+    if not changes or changes.keys() - {
+        "currency",
+        "timezone",
+        "payment_grace_period",
+        "notification_preferences",
+        "auto_generate_admission_numbers",
+        "admission_number_prefix",
+        "invoice_number_prefix",
+        "invoice_due_days",
+    }:
+        raise ValidationError("Only declared school settings may be updated.")
+    previous = {field: getattr(settings_record, field) for field in changes}
+    for field, value in changes.items():
+        setattr(settings_record, field, value)
+    settings_record.full_clean()
+    settings_record.save()
+    record_audit_log(
+        school=school,
+        user=actor,
+        action=AuditLog.Action.UPDATE,
+        instance=settings_record,
+        previous_values=previous,
+        new_values=changes,
+    )
+    return settings_record

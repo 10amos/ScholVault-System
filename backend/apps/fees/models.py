@@ -64,6 +64,7 @@ class FeeStructure(SchoolScopedModel):
     )
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     is_mandatory = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
     effective_from = models.DateField()
     effective_until = models.DateField(null=True, blank=True)
 

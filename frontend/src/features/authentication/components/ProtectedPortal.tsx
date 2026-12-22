@@ -11,11 +11,13 @@ import type { SchoolMembership } from "@/features/authentication/types/auth";
 type ProtectedPortalProps = {
   allowedRoles: SchoolMembership["role"][];
   children: ReactNode;
+  requirePlatformAdmin?: boolean;
 };
 
 export function ProtectedPortal({
   allowedRoles,
   children,
+  requirePlatformAdmin = false,
 }: ProtectedPortalProps) {
   const { user, loading, error, reload } = useAuth();
   const router = useRouter();
@@ -37,15 +39,24 @@ export function ProtectedPortal({
       router.replace("/login");
       return;
     }
+    if (user?.is_superuser && !requirePlatformAdmin) {
+      router.replace("/super-admin/dashboard");
+      return;
+    }
+    if (user && requirePlatformAdmin && !user.is_superuser) {
+      router.replace("/unauthorized");
+      return;
+    }
     if (
       user &&
+      !requirePlatformAdmin &&
       !user.is_superuser &&
       user.active_school &&
       !user.roles.some((role) => allowedRoles.includes(role))
     ) {
       router.replace("/unauthorized");
     }
-  }, [allowedRoles, loading, router, user]);
+  }, [allowedRoles, loading, requirePlatformAdmin, router, user]);
 
   async function handleSelectSchool(schoolId: string) {
     setSelecting(true);
@@ -82,6 +93,9 @@ export function ProtectedPortal({
   if (!user) {
     return <p className="p-8 text-slate-600">Redirecting to sign in…</p>;
   }
+  if (requirePlatformAdmin && !user.is_superuser) {
+    return <p className="p-8 text-slate-600">Redirecting…</p>;
+  }
   if (!user.is_superuser && !user.active_school && schools.length > 0) {
     return (
       <main className="mx-auto max-w-xl p-8">
@@ -94,7 +108,10 @@ export function ProtectedPortal({
             {selectionError}
           </p>
         )}
-        <label className="mt-6 block text-sm font-medium" htmlFor="active-school">
+        <label
+          className="mt-6 block text-sm font-medium"
+          htmlFor="active-school"
+        >
           School
         </label>
         <select
@@ -141,7 +158,7 @@ export function portalPathForUser(
   user: Pick<AuthUserLike, "is_superuser" | "memberships">,
 ) {
   if (user.is_superuser) {
-    return "/admin/dashboard";
+    return "/super-admin/dashboard";
   }
   const roles = new Set(user.memberships.map((membership) => membership.role));
   if (roles.has("SCHOOL_ADMIN") || roles.has("SUPER_ADMIN")) {

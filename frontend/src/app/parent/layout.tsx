@@ -5,8 +5,12 @@ import { ProtectedPortal } from "@/features/authentication/components/ProtectedP
 
 const links = [
   { href: "/parent/dashboard", label: "Dashboard" },
-  { href: "/parent/wallet", label: "Wallet" },
+  { href: "/parent/children", label: "Children" },
   { href: "/parent/invoices", label: "Invoices" },
+  { href: "/parent/payment-plans", label: "Payment plans" },
+  { href: "/parent/wallet", label: "Wallet" },
+  { href: "/parent/fee-statements", label: "Fee statements" },
+  { href: "/parent/profile", label: "Profile" },
 ];
 
 export default function ParentLayout({ children }: { children: ReactNode }) {

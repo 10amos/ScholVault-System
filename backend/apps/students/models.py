@@ -91,7 +91,8 @@ class StudentEnrollment(SchoolScopedModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["student", "academic_session"],
-                name="students_unique_session_enrollment",
+                condition=Q(status="ENROLLED"),
+                name="students_one_session_enrollment",
             ),
             models.UniqueConstraint(
                 fields=["student"],

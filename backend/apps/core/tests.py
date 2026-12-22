@@ -183,6 +183,358 @@ class DatabaseFoundationTests(TestCase):
         self.assertEqual(school_response.data[0]["id"], str(self.school.pk))
         self.assertEqual(detail.status_code, 404)
 
+    def test_school_profile_and_settings_are_active_school_scoped(self):
+        client = APIClient()
+        client.force_authenticate(self.admin)
+
+        profile = client.get("/api/v1/schools/profile/")
+        empty_profile = client.patch(
+            "/api/v1/schools/profile/",
+            {},
+            format="json",
+        )
+        empty_settings = client.patch(
+            "/api/v1/schools/settings/",
+            {},
+            format="json",
+        )
+        updated_profile = client.patch(
+            "/api/v1/schools/profile/",
+            {"phone_number": "+2348012345678"},
+            format="json",
+        )
+        updated_settings = client.patch(
+            "/api/v1/schools/settings/",
+            {"invoice_number_prefix": "NORTH", "invoice_due_days": 21},
+            format="json",
+        )
+
+        self.assertEqual(profile.status_code, 200)
+        self.assertEqual(empty_profile.status_code, 400)
+        self.assertEqual(empty_settings.status_code, 400)
+        self.assertEqual(updated_profile.status_code, 200)
+        self.assertEqual(updated_profile.data["phone_number"], "+2348012345678")
+        self.assertEqual(updated_settings.status_code, 200)
+        self.assertEqual(updated_settings.data["invoice_number_prefix"], "NORTH")
+        self.assertEqual(updated_settings.data["invoice_due_days"], 21)
+
+    def test_student_api_registers_and_preserves_transfer_history(self):
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        registration = client.post(
+            "/api/v1/students/",
+            {
+                "first_name": "Musa",
+                "last_name": "New",
+                "date_of_birth": "2018-03-01",
+                "gender": Student.Gender.MALE,
+            },
+            format="json",
+        )
+        second_class = create_class(
+            school=self.school,
+            actor=self.admin,
+            name="Year 2",
+            level=2,
+        )
+        transfer = client.post(
+            f"/api/v1/students/{registration.data['id']}/transfer/",
+            {"class_id": str(second_class.pk), "effective_date": "2026-03-01"},
+            format="json",
+        )
+
+        self.assertEqual(registration.status_code, 201)
+        self.assertTrue(registration.data["admission_number"].startswith("NORTH-"))
+        self.assertEqual(transfer.status_code, 400)
+
+        client.post(
+            f"/api/v1/students/{registration.data['id']}/enroll/",
+            {
+                "academic_session_id": str(self.session.pk),
+                "class_id": str(self.class_level.pk),
+                "enrollment_date": "2026-01-05",
+            },
+            format="json",
+        )
+        transfer = client.post(
+            f"/api/v1/students/{registration.data['id']}/transfer/",
+            {"class_id": str(second_class.pk), "effective_date": "2026-03-01"},
+            format="json",
+        )
+
+        self.assertEqual(transfer.status_code, 200)
+        enrollments = StudentEnrollment.objects.filter(
+            student_id=registration.data["id"]
+        ).order_by("created_at")
+        self.assertEqual(enrollments.count(), 2)
+        self.assertEqual(
+            list(enrollments.values_list("status", flat=True)),
+            [
+                StudentEnrollment.Status.COMPLETED,
+                StudentEnrollment.Status.ENROLLED,
+            ],
+        )
+        self.assertEqual(enrollments.last().class_level_id, second_class.pk)
+
+    def test_parent_relationship_management_rejects_cross_school_students(self):
+        second_parent_user = User.objects.create_user(
+            email="second-parent@north.test",
+            password="test-password",
+        )
+        assign_school_role(
+            user=second_parent_user,
+            school=self.school,
+            role=SchoolMembership.Role.PARENT,
+            actor=self.admin,
+        )
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        parent = client.post(
+            "/api/v1/parents/",
+            {"user_id": str(second_parent_user.pk), "occupation": "Engineer"},
+            format="json",
+        )
+        self.assertEqual(parent.status_code, 201, parent.data)
+        link = client.post(
+            f"/api/v1/parents/{parent.data['id']}/link-student/",
+            {
+                "student_id": str(self.student.pk),
+                "relationship_type": (
+                    ParentStudentRelationship.RelationshipType.GUARDIAN
+                ),
+                "is_primary_contact": False,
+            },
+            format="json",
+        )
+        self.assertEqual(link.status_code, 201, link.data)
+
+        other_school = create_school(name="South School", school_code="SOUTH")
+        other_student = Student.objects.create(
+            school=other_school,
+            admission_number="S-001",
+            first_name="Sam",
+            last_name="Example",
+            date_of_birth=date(2018, 6, 10),
+        )
+        link = client.post(
+            f"/api/v1/parents/{parent.data['id']}/link-student/",
+            {
+                "student_id": str(other_student.pk),
+                "relationship_type": (
+                    ParentStudentRelationship.RelationshipType.GUARDIAN
+                ),
+            },
+            format="json",
+        )
+
+        self.assertEqual(link.status_code, 404)
+
+    def test_fee_and_academic_write_endpoints_validate_and_scope(self):
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        new_category = client.post(
+            "/api/v1/fees/categories/",
+            {"name": "Examination", "description": "Exam fees"},
+            format="json",
+        )
+        new_class = client.post(
+            "/api/v1/academics/classes/",
+            {"name": "Year 3", "level": 3},
+            format="json",
+        )
+        structure = client.post(
+            "/api/v1/fees/structures/",
+            {
+                "academic_session": str(self.session.pk),
+                "term": str(self.term.pk),
+                "class_level": str(self.class_level.pk),
+                "fee_category": new_category.data.get("id"),
+                "amount": "4500.25",
+                "is_mandatory": True,
+                "effective_from": "2026-01-01",
+            },
+            format="json",
+        )
+
+        self.assertEqual(new_category.status_code, 201)
+        self.assertEqual(new_class.status_code, 201)
+        self.assertEqual(structure.status_code, 201, structure.data)
+        self.assertEqual(structure.data["amount"], "4500.25")
+
+    def test_invoice_issue_pdf_and_manual_payment_api(self):
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        create_response = client.post(
+            "/api/v1/invoices/",
+            {
+                "student_id": str(self.student.pk),
+                "academic_session_id": str(self.session.pk),
+                "term_id": str(self.term.pk),
+                "issue_date": "2026-02-01",
+                "due_date": "2026-03-01",
+                "discount": "20.50",
+                "items": [
+                    {"fee_structure_id": str(self.fee_structure.pk), "quantity": 2}
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(create_response.status_code, 201, create_response.data)
+        self.assertEqual(create_response.data["invoice_number"], "INV-2026-000001")
+        self.assertEqual(create_response.data["total_amount"], "220.50")
+        issue_response = client.post(
+            f"/api/v1/invoices/{create_response.data['id']}/issue/",
+            {},
+            format="json",
+        )
+        self.assertEqual(issue_response.status_code, 200, issue_response.data)
+        detail_response = client.get(f"/api/v1/invoices/{create_response.data['id']}/")
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertEqual(len(detail_response.data["items"]), 1)
+        pdf_response = client.get(f"/api/v1/invoices/{create_response.data['id']}/pdf/")
+        self.assertEqual(pdf_response.status_code, 200)
+        self.assertEqual(pdf_response["Content-Type"], "application/pdf")
+        self.assertTrue(pdf_response.content.startswith(b"%PDF-1.4"))
+
+        payment = client.post(
+            "/api/v1/payments/allocations/",
+            {
+                "invoice_id": create_response.data["id"],
+                "amount": "100.00",
+                "reference": "MANUAL-RECEIPT-001",
+                "payment_method": "BANK_TRANSFER",
+            },
+            format="json",
+        )
+        invoice = Invoice.objects.get(pk=create_response.data["id"])
+        self.assertEqual(payment.status_code, 201, payment.data)
+        self.assertEqual(invoice.status, Invoice.Status.PARTIALLY_PAID)
+        self.assertEqual(invoice.balance_due, Decimal("120.50"))
+
+    def test_bulk_invoice_generation_rolls_back_when_any_student_is_invalid(self):
+        unlinked_student = register_student(
+            school=self.school,
+            actor=self.admin,
+            admission_number="N-002",
+            first_name="Unlinked",
+            last_name="Student",
+            date_of_birth=date(2018, 8, 10),
+        )
+        enroll_student(
+            student=unlinked_student,
+            academic_session=self.session,
+            class_level=self.class_level,
+            enrollment_date=date(2026, 1, 5),
+            actor=self.admin,
+        )
+        client = APIClient()
+        client.force_authenticate(self.admin)
+
+        response = client.post(
+            "/api/v1/invoices/bulk-generate/",
+            {
+                "academic_session_id": str(self.session.pk),
+                "term_id": str(self.term.pk),
+                "all_students": True,
+                "fee_structure_ids": [str(self.fee_structure.pk)],
+                "issue_date": "2026-02-01",
+                "due_date": "2026-03-01",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(Invoice.objects.filter(school=self.school).count(), 0)
+
+    def test_parent_invoice_api_only_returns_invoices_for_linked_students(self):
+        other_user = User.objects.create_user(
+            email="another-parent@north.test",
+            password="test-password",
+        )
+        other_parent = register_parent(
+            user=other_user,
+            school=self.school,
+            actor=self.admin,
+        )
+        other_student = register_student(
+            school=self.school,
+            actor=self.admin,
+            admission_number="N-002",
+            first_name="Other",
+            last_name="Student",
+            date_of_birth=date(2018, 8, 10),
+        )
+        enroll_student(
+            student=other_student,
+            academic_session=self.session,
+            class_level=self.class_level,
+            enrollment_date=date(2026, 1, 5),
+            actor=self.admin,
+        )
+        link_parent_to_student(
+            parent=other_parent,
+            student=other_student,
+            relationship_type=ParentStudentRelationship.RelationshipType.GUARDIAN,
+            actor=self.admin,
+        )
+        invoice = generate_invoice(
+            school=self.school,
+            student=other_student,
+            parent=other_parent,
+            academic_session=self.session,
+            term=self.term,
+            invoice_number="N-INV-OTHER",
+            issue_date=date(2026, 1, 15),
+            due_date=date(2026, 2, 15),
+            items=[{"fee_structure": self.fee_structure}],
+            actor=self.admin,
+        )
+        own_invoice = generate_invoice(
+            school=self.school,
+            student=self.student,
+            parent=self.parent,
+            academic_session=self.session,
+            term=self.term,
+            invoice_number="N-INV-OWN",
+            issue_date=date(2026, 1, 15),
+            due_date=date(2026, 2, 15),
+            items=[{"fee_structure": self.fee_structure}],
+            actor=self.admin,
+        )
+        other_payment = allocate_invoice_payment(
+            invoice_id=invoice.pk,
+            school=self.school,
+            amount=Decimal("10.00"),
+            reference="OTHER-RECEIPT",
+            notes="Private accounting note",
+            actor=self.admin,
+        )
+        own_payment = allocate_invoice_payment(
+            invoice_id=own_invoice.pk,
+            school=self.school,
+            amount=Decimal("10.00"),
+            reference="OWN-RECEIPT",
+            notes="Internal reconciliation note",
+            actor=self.admin,
+        )
+        client = APIClient()
+        client.force_authenticate(self.parent_user)
+
+        response = client.get("/api/v1/invoices/?limit=25")
+        detail = client.get(f"/api/v1/invoices/{invoice.pk}/")
+        payments = client.get("/api/v1/payments/allocations/?limit=10")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["id"], str(own_invoice.pk))
+        self.assertEqual(detail.status_code, 404)
+        self.assertEqual(payments.status_code, 200)
+        self.assertEqual(payments.data["count"], 1)
+        self.assertEqual(payments.data["results"][0]["id"], str(own_payment.pk))
+        self.assertNotIn("notes", payments.data["results"][0])
+        self.assertNotIn("recorded_by", payments.data["results"][0])
+        self.assertNotEqual(own_payment.pk, other_payment.pk)
+
     def test_fee_structure_preserves_money_as_decimal(self):
         self.assertIsInstance(self.fee_structure.amount, Decimal)
         self.assertEqual(self.fee_structure.amount, Decimal("120.50"))

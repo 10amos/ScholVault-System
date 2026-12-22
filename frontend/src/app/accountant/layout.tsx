@@ -6,7 +6,11 @@ import { ProtectedPortal } from "@/features/authentication/components/ProtectedP
 const links = [
   { href: "/accountant/dashboard", label: "Dashboard" },
   { href: "/accountant/fees", label: "Fees" },
-  { href: "/accountant/transactions", label: "Transactions" },
+  { href: "/accountant/invoices", label: "Invoices" },
+  { href: "/accountant/collections", label: "Collections" },
+  { href: "/accountant/payments", label: "Payments" },
+  { href: "/accountant/reports", label: "Reports" },
+  { href: "/accountant/finance", label: "Finance overview" },
 ];
 
 export default function AccountantLayout({

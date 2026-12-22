@@ -1,10 +1,5 @@
-import { PagePlaceholder } from "@/components/PagePlaceholder";
+import { SchoolDashboard } from "@/features/management/SchoolDashboard";
 
 export default function AccountantDashboardPage() {
-  return (
-    <PagePlaceholder
-      description="Your school finance workspace is ready for future financial features."
-      title="Accountant dashboard"
-    />
-  );
+  return <SchoolDashboard />;
 }

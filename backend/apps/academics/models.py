@@ -155,6 +155,7 @@ class Class(SchoolScopedModel):
     name = models.CharField(max_length=80)
     description = models.CharField(max_length=255, blank=True)
     level = models.PositiveSmallIntegerField()
+    is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["school_id", "level", "name"]

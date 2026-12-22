@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+import { BrandLogo } from "@/components/BrandLogo";
+import { ThemeToggle } from "@/components/ThemeToggle";
+
 export function AuthCard({
   children,
   description,
@@ -10,16 +13,21 @@ export function AuthCard({
   title: string;
 }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <section className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-7 shadow-sm">
-        <p className="text-sm font-semibold tracking-wide text-blue-700">
-          ScholVault
-        </p>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950">
-          {title}
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
-        <div className="mt-6">{children}</div>
+    <main className="relative flex min-h-screen items-center justify-center bg-sv-canvas px-4 py-12">
+      <ThemeToggle className="absolute top-4 right-4" />
+      <section className="w-full max-w-md">
+        <div className="mb-6 text-center">
+          <BrandLogo className="justify-center" size="medium" />
+        </div>
+        <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm sm:p-8">
+          <h1 className="text-center text-2xl font-semibold tracking-tight text-sv-ink">
+            {title}
+          </h1>
+          <p className="mt-2 text-center text-sm leading-6 text-sv-muted">
+            {description}
+          </p>
+          <div className="mt-6">{children}</div>
+        </div>
       </section>
     </main>
   );
@@ -47,7 +55,7 @@ export function AuthField({
       {label}
       <input
         autoComplete={autoComplete}
-        className="mt-1.5 block w-full rounded-md border border-slate-300 px-3 py-2.5 text-slate-950 shadow-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+        className="mt-1.5 block min-h-11 w-full rounded-lg bg-sv-wash px-3 py-2.5 text-sv-ink outline-none focus-visible:ring-2 focus-visible:ring-sv-blue"
         id={name}
         name={name}
         onChange={(event) => onChange(event.target.value)}
@@ -68,7 +76,7 @@ export function AuthSubmit({
 }) {
   return (
     <button
-      className="w-full rounded-md bg-blue-700 px-4 py-2.5 font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+      className="min-h-11 w-full rounded-lg bg-sv-navy px-4 py-2.5 font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sv-blue disabled:cursor-not-allowed disabled:opacity-60"
       disabled={disabled}
       type="submit"
     >

@@ -47,6 +47,10 @@ class SchoolSettings(SchoolScopedModel):
     timezone = models.CharField(max_length=64, default="Africa/Lagos")
     payment_grace_period = models.PositiveSmallIntegerField(default=0)
     notification_preferences = models.JSONField(default=dict, blank=True)
+    auto_generate_admission_numbers = models.BooleanField(default=True)
+    admission_number_prefix = models.CharField(max_length=20, blank=True)
+    invoice_number_prefix = models.CharField(max_length=20, default="INV")
+    invoice_due_days = models.PositiveSmallIntegerField(default=14)
 
     class Meta:
         verbose_name_plural = "school settings"

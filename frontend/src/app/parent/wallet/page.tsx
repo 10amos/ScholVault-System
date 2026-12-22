@@ -1,10 +1,5 @@
-import { PagePlaceholder } from "@/components/PagePlaceholder";
+import { ParentWallet } from "@/features/wallet/ParentWallet";
 
 export default function ParentWalletPage() {
-  return (
-    <PagePlaceholder
-      description="Wallet information will be available in a future product phase."
-      title="Wallet"
-    />
-  );
+  return <ParentWallet />;
 }

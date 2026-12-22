@@ -1,4 +1,4 @@
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
 from apps.academics.models import (
@@ -140,3 +140,93 @@ def assign_class_teacher(*, school, class_level, teacher, actor):
         },
     )
     return assignment
+
+
+@transaction.atomic
+def update_academic_session(*, school, session_id, actor, **changes):
+    _authorize(actor, school)
+    session = (
+        AcademicSession.objects.select_for_update()
+        .for_school(school)
+        .get(pk=session_id)
+    )
+    if "is_current" in changes:
+        raise ValidationError("Use the activate action to select the current session.")
+    previous = {field: getattr(session, field) for field in changes}
+    for field, value in changes.items():
+        setattr(session, field, value)
+    session.full_clean()
+    session.save()
+    record_audit_log(
+        school=school,
+        user=actor,
+        action=AuditLog.Action.UPDATE,
+        instance=session,
+        previous_values=previous,
+        new_values=changes,
+    )
+    return session
+
+
+@transaction.atomic
+def update_term(*, school, term_id, actor, **changes):
+    _authorize(actor, school)
+    term = Term.objects.select_for_update().for_school(school).get(pk=term_id)
+    if "academic_session" in changes and (
+        changes["academic_session"].school_id != school.pk
+    ):
+        raise ValidationError("The academic session must belong to this school.")
+    previous = {
+        field: (
+            getattr(term, f"{field}_id")
+            if field in {"academic_session"}
+            else getattr(term, field)
+        )
+        for field in changes
+    }
+    for field, value in changes.items():
+        setattr(term, field, value)
+    term.full_clean()
+    term.save()
+    record_audit_log(
+        school=school,
+        user=actor,
+        action=AuditLog.Action.UPDATE,
+        instance=term,
+        previous_values=previous,
+        new_values={
+            field: str(value.pk) if field == "academic_session" else value
+            for field, value in changes.items()
+        },
+    )
+    return term
+
+
+@transaction.atomic
+def update_class(*, school, class_id, actor, **changes):
+    _authorize(actor, school)
+    school_class = Class.objects.select_for_update().for_school(school).get(pk=class_id)
+    previous = {field: getattr(school_class, field) for field in changes}
+    for field, value in changes.items():
+        setattr(school_class, field, value)
+    school_class.full_clean()
+    school_class.save()
+    record_audit_log(
+        school=school,
+        user=actor,
+        action=AuditLog.Action.UPDATE,
+        instance=school_class,
+        previous_values=previous,
+        new_values=changes,
+    )
+    return school_class
+
+
+@transaction.atomic
+def archive_class(*, school, class_id, actor):
+    return update_class(
+        school=school,
+        class_id=class_id,
+        actor=actor,
+        is_active=False,
+    )

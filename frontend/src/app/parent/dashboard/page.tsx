@@ -1,10 +1,5 @@
-import { PagePlaceholder } from "@/components/PagePlaceholder";
+import { ParentDashboard } from "@/features/management/ParentDashboard";
 
 export default function ParentDashboardPage() {
-  return (
-    <PagePlaceholder
-      description="A future home for your school-fee overview."
-      title="Parent dashboard"
-    />
-  );
+  return <ParentDashboard />;
 }

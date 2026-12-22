@@ -24,6 +24,22 @@ api_v1_urlpatterns = [
     path("fees/", include("apps.fees.urls")),
     path("wallets/", include("apps.wallets.urls")),
     path("payments/", include("apps.payments.urls")),
+    path("refunds/", include("apps.payments.refund_urls")),
+    path("collections/", include("apps.collections.urls")),
+    path("payment-plans/", include("apps.collections.plan_urls")),
+    path(
+        "payment-authorizations/",
+        include("apps.collections.authorization_urls"),
+    ),
+    path(
+        "collection-attempts/",
+        include("apps.collections.attempt_urls"),
+    ),
+    path(
+        "finance/reconciliation/",
+        include("apps.payments.reconciliation_urls"),
+    ),
+    path("finance/", include("apps.payments.finance_urls")),
     path("invoices/", include("apps.invoices.urls")),
     path("notifications/", include("apps.notifications.urls")),
     path("audit/", include("apps.audit.urls")),

@@ -1,5 +1,162 @@
 @import "tailwindcss";
 
+@theme {
+  --color-sv-ink: #10233b;
+  --color-sv-navy: #102946;
+  --color-sv-blue: #214bd8;
+  --color-sv-canvas: #f7f8fc;
+  --color-sv-wash: #eef3ff;
+  --color-sv-teal: #00796f;
+  --color-sv-muted: #505763;
+}
+
 :root {
   color-scheme: light;
+  color: #10233b;
+  background: #ffffff;
+}
+
+html.dark {
+  color-scheme: dark;
+  --color-sv-ink: #e7eefb;
+  --color-sv-navy: #09172a;
+  --color-sv-blue: #7d9cff;
+  --color-sv-canvas: #0b1220;
+  --color-sv-wash: #16243a;
+  --color-sv-teal: #53c7b5;
+  --color-sv-muted: #aab7ca;
+  color: #e7eefb;
+  background: #0b1220;
+}
+
+html.dark body {
+  background-color: #0b1220;
+  color: #e7eefb;
+}
+
+html.dark .bg-white {
+  background-color: #111d2e;
+}
+
+html.dark .theme-toggle {
+  border-color: #3a4b64;
+  background-color: #111d2e;
+  color: #e7eefb;
+}
+
+html.dark .theme-toggle:hover {
+  background-color: #1a293e;
+}
+
+html.dark .bg-slate-50 {
+  background-color: #111d2e;
+}
+
+html.dark .bg-slate-100 {
+  background-color: #1a293e;
+}
+
+html.dark .bg-slate-200 {
+  background-color: #29384d;
+}
+
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-100 {
+  background-color: #202f53;
+}
+
+html.dark .text-slate-950,
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: #e7eefb;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #aab7ca;
+}
+
+html.dark .border-slate-50,
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-300 {
+  border-color: #29384d;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  color: #e7eefb;
+  background-color: #16243a;
+  border-color: #3a4b64;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #91a0b6;
+}
+
+html.dark table thead {
+  background-color: #18263b;
+  color: #cbd6e6;
+}
+
+html.dark table tbody tr {
+  border-color: #29384d;
+}
+
+html.dark .bg-red-50 {
+  background-color: #3a2028;
+}
+
+html.dark .bg-red-100 {
+  background-color: #4a2028;
+}
+
+html.dark .text-red-800,
+html.dark .text-red-700,
+html.dark .text-red-900 {
+  color: #ffb4ab;
+}
+
+html.dark .bg-green-50,
+html.dark .bg-emerald-50 {
+  background-color: #12362f;
+}
+
+html.dark .text-green-800,
+html.dark .text-emerald-700 {
+  color: #8de0c9;
+}
+
+html.dark .bg-blue-50 {
+  background-color: #172f53;
+}
+
+html.dark .bg-blue-100 {
+  background-color: #202f53;
+}
+
+html.dark .text-blue-900 {
+  color: #dce1ff;
+}
+
+html.dark .bg-emerald-100 {
+  background-color: #12362f;
+}
+
+html.dark .text-emerald-900 {
+  color: #b8f3df;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-100 {
+  background-color: #382919;
+}
+
+html.dark .text-amber-950,
+html.dark .text-amber-900 {
+  color: #ffd9a8;
 }

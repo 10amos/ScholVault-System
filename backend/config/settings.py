@@ -36,7 +36,9 @@ INSTALLED_APPS = [
     "apps.parents",
     "apps.fees",
     "apps.wallets",
+    "apps.ledger",
     "apps.payments",
+    "apps.collections",
     "apps.invoices",
     "apps.notifications",
     "apps.audit",
@@ -134,6 +136,10 @@ REST_FRAMEWORK = {
         "auth_password_reset": "3/hour",
         "auth_email": "3/hour",
         "auth_invitation": "20/hour",
+        "payment_initialize": "10/minute",
+        "payment_status": "30/minute",
+        "wallet_invoice_payment": "10/minute",
+        "refund_request": "5/hour",
     },
 }
 CACHES = {
@@ -205,6 +211,34 @@ DEFAULT_FROM_EMAIL = env(
     "DEFAULT_FROM_EMAIL", default="ScholVault <no-reply@localhost>"
 )
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
+COLLECTION_SCHEDULER_INTERVAL_SECONDS = env.int(
+    "COLLECTION_SCHEDULER_INTERVAL_SECONDS",
+    default=60,
+)
+COLLECTION_REMINDER_DAYS = env.int("COLLECTION_REMINDER_DAYS", default=3)
+COLLECTION_STALE_ATTEMPT_MINUTES = env.int(
+    "COLLECTION_STALE_ATTEMPT_MINUTES",
+    default=15,
+)
+if (
+    COLLECTION_SCHEDULER_INTERVAL_SECONDS < 10
+    or COLLECTION_SCHEDULER_INTERVAL_SECONDS > 86_400
+    or COLLECTION_REMINDER_DAYS < 1
+    or COLLECTION_REMINDER_DAYS > 90
+    or COLLECTION_STALE_ATTEMPT_MINUTES < 1
+    or COLLECTION_STALE_ATTEMPT_MINUTES > 1_440
+):
+    raise ValueError("Collection scheduler settings must be positive and bounded.")
+PAYMENT_PROVIDER = env(
+    "PAYMENT_PROVIDER",
+    default="PAYSTACK",
+).upper()
+PAYSTACK_SECRET_KEY = env("PAYSTACK_SECRET_KEY", default="")
+PAYMENT_LIVE_PROCESSING_ENABLED = False
+PAYSTACK_API_BASE_URL = env(
+    "PAYSTACK_API_BASE_URL",
+    default="https://api.paystack.co",
+)
 SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG)
 SECURE_HSTS_SECONDS = env.int(
     "DJANGO_SECURE_HSTS_SECONDS",

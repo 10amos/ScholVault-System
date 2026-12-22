@@ -1,7 +1,8 @@
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from apps.accounts.models import SchoolMembership
 from apps.accounts.services import require_school_roles
@@ -31,6 +32,8 @@ def allocate_invoice_payment(
     school,
     amount,
     reference="",
+    payment_method=InvoicePaymentAllocation.Method.OTHER,
+    paid_at=None,
     actor=None,
     notes="",
 ):
@@ -56,9 +59,18 @@ def allocate_invoice_payment(
         amount=amount,
         reference=reference,
         notes=notes,
+        payment_method=payment_method,
+        paid_at=paid_at or timezone.now(),
+        recorded_by=actor,
     )
-    allocation.full_clean()
-    allocation.save()
+    try:
+        with transaction.atomic():
+            allocation.full_clean()
+            allocation.save()
+    except IntegrityError as exc:
+        raise ValidationError(
+            {"reference": "This payment reference already exists in this school."}
+        ) from exc
     invoice.refresh_from_db()
     record_audit_log(
         school=school,
