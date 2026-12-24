@@ -1,4 +1,6 @@
-import { RecordDetail } from "@/features/management/RecordDetail";
+import { StudentProfile } from "@/features/management/StudentProfile";
+
+export const instant = false;
 
 export default async function StudentDetailPage({
   params,
@@ -6,10 +8,5 @@ export default async function StudentDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return (
-    <RecordDetail
-      endpoint={`/students/${id}/`}
-      title="Student profile"
-    />
-  );
+  return <StudentProfile studentId={id} />;
 }

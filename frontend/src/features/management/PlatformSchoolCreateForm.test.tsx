@@ -5,7 +5,7 @@ import { PlatformSchoolCreateForm } from "@/features/management/PlatformSchoolCr
 
 const mockCreatePlatformSchool = vi.fn();
 
-vi.mock("@/services/platform", () => ({
+vi.mock("@/services/platform-schools", () => ({
   createPlatformSchool: (...args: unknown[]) =>
     mockCreatePlatformSchool(...args),
 }));
@@ -40,9 +40,9 @@ describe("PlatformSchoolCreateForm", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Create school" }));
 
-    expect(
-      await screen.findByRole("status"),
-    ).toHaveTextContent("New School was added successfully.");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "New School was added successfully.",
+    );
     expect(mockCreatePlatformSchool).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "New School",
@@ -53,7 +53,9 @@ describe("PlatformSchoolCreateForm", () => {
   });
 
   it("shows API failures and leaves the form available for correction", async () => {
-    mockCreatePlatformSchool.mockRejectedValue(new Error("School code exists."));
+    mockCreatePlatformSchool.mockRejectedValue(
+      new Error("School code exists."),
+    );
 
     render(<PlatformSchoolCreateForm />);
     fireEvent.change(screen.getByLabelText("School name"), {
@@ -67,6 +69,8 @@ describe("PlatformSchoolCreateForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "School code exists.",
     );
-    expect(screen.getByLabelText("School name")).toHaveValue("Duplicate School");
+    expect(screen.getByLabelText("School name")).toHaveValue(
+      "Duplicate School",
+    );
   });
 });

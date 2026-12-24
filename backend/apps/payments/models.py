@@ -158,6 +158,7 @@ class InvoicePaymentAllocation(SchoolScopedModel):
 class PaymentIntent(models.Model):
     class Provider(models.TextChoices):
         PAYSTACK = "PAYSTACK", "Paystack"
+        FLUTTERWAVE = "FLUTTERWAVE", "Flutterwave"
 
     class Status(models.TextChoices):
         INITIALIZING = "INITIALIZING", "Initializing"

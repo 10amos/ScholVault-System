@@ -1,29 +1,70 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ContactInquiryForm } from "@/features/public-site/ContactInquiryForm";
 
+const mockApiRequest = vi.hoisted(() => vi.fn());
+
+vi.mock("@/services/api", () => ({
+  ApiError: class ApiError extends Error {},
+  apiRequest: (...args: unknown[]) => mockApiRequest(...args),
+}));
+
 describe("ContactInquiryForm", () => {
-  afterEach(() => {
-    cleanup();
-    vi.unstubAllEnvs();
+  beforeEach(() => {
+    mockApiRequest.mockReset();
   });
 
-  it("reports that delivery is not configured instead of claiming submission", () => {
-    vi.stubEnv("NEXT_PUBLIC_CONTACT_EMAIL", "");
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("sends a consented enquiry to the backend and reports success", async () => {
+    mockApiRequest.mockResolvedValue({});
     render(<ContactInquiryForm />);
 
-    const form = screen
-      .getByRole("button", { name: "Prepare Enquiry" })
-      .closest("form");
-    if (!form) {
-      throw new Error("Contact form was not rendered.");
-    }
-    fireEvent.submit(form);
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Online enquiry delivery is not configured",
+    fireEvent.change(screen.getByLabelText("Full name *"), {
+      target: { value: "Amina Example" },
+    });
+    fireEvent.change(screen.getByLabelText("Work email *"), {
+      target: { value: "amina@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText("School or organisation *"), {
+      target: { value: "North School" },
+    });
+    fireEvent.change(screen.getByLabelText("Your role *"), {
+      target: { value: "School administrator" },
+    });
+    fireEvent.change(screen.getByLabelText("Enquiry type *"), {
+      target: { value: "Sales and onboarding" },
+    });
+    fireEvent.change(screen.getByLabelText("Message *"), {
+      target: { value: "Please contact me about onboarding." },
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /I agree to have the details in this enquiry/,
+      }),
     );
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send Enquiry" }));
+
+    expect(
+      await screen.findByText("Your enquiry has been sent. We’ll be in touch."),
+    ).toBeInTheDocument();
+    expect(mockApiRequest).toHaveBeenCalledWith(
+      "/contact/",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          name: "Amina Example",
+          email: "amina@example.test",
+          organisation: "North School",
+          role: "School administrator",
+          enquiry_type: "Sales and onboarding",
+          message: "Please contact me about onboarding.",
+          consent: true,
+        }),
+      }),
+    );
   });
 });

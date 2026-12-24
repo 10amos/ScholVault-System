@@ -8,7 +8,7 @@ import {
   createPlatformSchool,
   type NewPlatformSchool,
   type PlatformSchool,
-} from "@/services/platform";
+} from "@/services/platform-schools";
 
 const initialSchool: NewPlatformSchool = {
   name: "",
@@ -76,7 +76,7 @@ export function PlatformSchoolCreateForm() {
       <header>
         <nav aria-label="Breadcrumb" className="text-sm text-sv-muted">
           Platform Admin <span aria-hidden="true">›</span>{" "}
-          <Link className="hover:underline" href="/super-admin/schools">
+          <Link className="hover:underline" href="/super-admin/dashboard">
             Schools &amp; tenants
           </Link>{" "}
           <span aria-hidden="true">›</span>{" "}
@@ -117,7 +117,7 @@ export function PlatformSchoolCreateForm() {
             </p>
             <Link
               className="mt-2 inline-flex font-medium underline"
-              href="/super-admin/schools"
+              href="/super-admin/dashboard"
             >
               Return to the school directory
             </Link>
@@ -174,21 +174,11 @@ export function PlatformSchoolCreateForm() {
                     ? "email"
                     : field.key === "phone_number"
                       ? "tel"
-                      : field.key === "state"
-                        ? "address-level1"
-                        : field.key === "country"
-                          ? "country-name"
-                          : "address-level2"
+                      : "address-level2"
                 }
                 className="min-h-11 rounded-lg bg-sv-wash px-3 font-normal outline-none focus-visible:ring-2 focus-visible:ring-sv-blue"
                 id={`school-${field.key}`}
-                maxLength={
-                  field.key === "email"
-                    ? 254
-                    : field.key === "phone_number"
-                      ? 30
-                      : 100
-                }
+                maxLength={field.key === "phone_number" ? 30 : 100}
                 onChange={(event) => updateField(field.key, event.target.value)}
                 type={field.type}
                 value={school[field.key]}
@@ -222,7 +212,7 @@ export function PlatformSchoolCreateForm() {
           </button>
           <Link
             className="min-h-11 rounded-lg px-4 py-2.5 text-sm font-medium text-sv-muted hover:bg-sv-canvas focus-visible:outline focus-visible:outline-2 focus-visible:outline-sv-blue"
-            href="/super-admin/schools"
+            href="/super-admin/dashboard"
           >
             Cancel
           </Link>

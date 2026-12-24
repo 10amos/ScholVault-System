@@ -101,6 +101,17 @@ untrusted traffic as a production endpoint.
    `/api/v1/payments/webhooks/paystack/`; a webhook alone does not credit funds
    without successful server-side verification.
 
+### Using Flutterwave
+
+Set `PAYMENT_PROVIDER=FLUTTERWAVE`, `FLUTTERWAVE_SECRET_KEY` (a `FLWSECK_TEST-`
+key; live keys are rejected) and `FLUTTERWAVE_SECRET_HASH`. In the Flutterwave
+dashboard, set the webhook URL to `/api/v1/payments/webhooks/flutterwave/` and
+the secret hash to the same value as `FLUTTERWAVE_SECRET_HASH`. Deposits use
+Flutterwave Standard checkout; after redirect the return page passes
+`transaction_id`, which the backend verifies server-side (amount, currency and
+`tx_ref`) before crediting the wallet. Webhooks (`charge.completed`) are also
+verified server-side and are idempotent.
+
 ## Celery notification
 
 `apps.notifications.tasks.send_financial_notification` sends a generic

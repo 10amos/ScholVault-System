@@ -206,6 +206,89 @@ class AuthenticationAPITests(TestCase):
             User.objects.filter(email="wrong-reference@auth.test").exists()
         )
 
+    def test_parent_invitation_resend_rotates_token_and_preserves_student_link(self):
+        admin_client = APIClient()
+        admin_client.force_authenticate(self.admin)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.post(
+                "/api/v1/parents/invitations/resend/",
+                {"email": "PARENT@auth.test"},
+                client=admin_client,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["email"], "parent@auth.test")
+        self.parent_invitation.refresh_from_db()
+        self.assertEqual(
+            self.parent_invitation.status,
+            ParentRegistrationInvitation.Status.CANCELED,
+        )
+        resent_invitation = ParentRegistrationInvitation.objects.get(
+            school=self.school,
+            email="parent@auth.test",
+            status=ParentRegistrationInvitation.Status.PENDING,
+        )
+        self.assertEqual(resent_invitation.student, self.student)
+        self.assertEqual(
+            resent_invitation.relationship_type,
+            ParentStudentRelationship.RelationshipType.GUARDIAN,
+        )
+        self.assertNotEqual(
+            resent_invitation.token_digest,
+            self.parent_invitation.token_digest,
+        )
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("parent@auth.test", mail.outbox[0].to)
+        raw_token = re.search(
+            r"register\?reference=([^\s]+)",
+            mail.outbox[0].body,
+        ).group(1)
+        self.assertEqual(resent_invitation.token_digest, token_digest(raw_token))
+
+    def test_parent_invitation_resend_renews_expired_invitation(self):
+        self.parent_invitation.expires_at = timezone.now() - timedelta(minutes=1)
+        self.parent_invitation.save(update_fields=["expires_at"])
+        admin_client = APIClient()
+        admin_client.force_authenticate(self.admin)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.post(
+                "/api/v1/parents/invitations/resend/",
+                {"email": "parent@auth.test"},
+                client=admin_client,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.parent_invitation.refresh_from_db()
+        self.assertEqual(
+            self.parent_invitation.status,
+            ParentRegistrationInvitation.Status.EXPIRED,
+        )
+        self.assertTrue(
+            ParentRegistrationInvitation.objects.filter(
+                school=self.school,
+                email="parent@auth.test",
+                status=ParentRegistrationInvitation.Status.PENDING,
+                expires_at__gt=timezone.now(),
+            ).exists()
+        )
+
+    def test_parent_invitation_resend_rejects_when_no_pending_invitation(self):
+        self.parent_invitation.status = ParentRegistrationInvitation.Status.CANCELED
+        self.parent_invitation.save(update_fields=["status"])
+        admin_client = APIClient()
+        admin_client.force_authenticate(self.admin)
+
+        response = self.post(
+            "/api/v1/parents/invitations/resend/",
+            {"email": "parent@auth.test"},
+            client=admin_client,
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_staff_invitation_acceptance_is_role_bound_and_single_use(self):
         inviter = APIClient()
         inviter.force_authenticate(self.admin)

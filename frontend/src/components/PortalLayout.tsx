@@ -10,35 +10,18 @@ import { PortalSessionControls } from "@/features/authentication/components/Port
 import { useAuth } from "@/features/authentication/hooks/useAuth";
 
 type PortalLink = {
-  href?: string;
+  href: string;
   label: string;
-  unavailableReason?: string;
 };
 
 type PortalLayoutProps = {
   children: ReactNode;
   links: PortalLink[];
   portalName: string;
-  workspaceName?: string;
 };
 
 function getNavigationIcon(label: string) {
   const value = label.toLowerCase();
-  if (value.includes("platform") || value.includes("overview")) {
-    return "M4 20V10m5 10V4m5 16v-7m5 7V7";
-  }
-  if (value.includes("school")) {
-    return "M3 20h18M5 20V9l7-6 7 6v11m-9 0v-6h4v6";
-  }
-  if (value.includes("gateway")) {
-    return "M12 3v18m-6-3h12M6 6h12M8 6v5m8-5v5M7 11h10l2 7H5l2-7z";
-  }
-  if (value.includes("settlement")) {
-    return "M3 20h18M5 20V9l7-6 7 6v11M9 20v-6h6v6";
-  }
-  if (value.includes("compliance") || value.includes("kyc")) {
-    return "M12 3 5 6v5c0 4.5 2.9 8.3 7 10 4.1-1.7 7-5.5 7-10V6l-7-3zm-3 9 2 2 4-4";
-  }
   if (value.includes("dashboard")) {
     return "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z";
   }
@@ -105,13 +88,12 @@ export function PortalLayout({
   children,
   links,
   portalName,
-  workspaceName,
 }: PortalLayoutProps) {
   const pathname = usePathname();
   const { user } = useAuth();
   const activeSchoolName = user?.active_school?.name;
+  const isPlatformAdmin = pathname.startsWith("/super-admin");
   const activeHref = [...links]
-    .filter((link): link is PortalLink & { href: string } => Boolean(link.href))
     .sort((left, right) => right.href.length - left.href.length)
     .find(
       (link) => pathname === link.href || pathname.startsWith(`${link.href}/`),
@@ -128,14 +110,10 @@ export function PortalLayout({
         />
         <div className="mx-2 mt-4 rounded-lg bg-white/10 px-3 py-2">
           <p className="text-xs font-medium text-indigo-100">
-            {activeSchoolName
-              ? "School tenant"
-              : workspaceName
-                ? "Platform control"
-                : "Workspace"}
+            {activeSchoolName ? "School tenant" : "Workspace"}
           </p>
           <p className="mt-1 truncate text-sm font-semibold">
-            {activeSchoolName ?? workspaceName ?? portalName}
+            {activeSchoolName ?? portalName}
           </p>
         </div>
         <nav
@@ -146,33 +124,19 @@ export function PortalLayout({
             {links.map((link) => {
               const active = link.href === activeHref;
               return (
-                <li key={link.href ?? link.label}>
-                  {link.href && !link.unavailableReason ? (
-                    <Link
-                      aria-current={active ? "page" : undefined}
-                      className={`flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
-                        active
-                          ? "bg-blue-700 font-medium text-white"
-                          : "text-indigo-100 hover:bg-white/10 hover:text-white"
-                      }`}
-                      href={link.href}
-                    >
-                      <NavigationIcon label={link.label} />
-                      {link.label}
-                    </Link>
-                  ) : (
-                    <span
-                      aria-disabled="true"
-                      className="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm text-indigo-100/60"
-                      title={link.unavailableReason}
-                    >
-                      <NavigationIcon label={link.label} />
-                      <span>{link.label}</span>
-                      <span className="ml-auto text-[10px] uppercase tracking-wide">
-                        Unavailable
-                      </span>
-                    </span>
-                  )}
+                <li key={link.href}>
+                  <Link
+                    aria-current={active ? "page" : undefined}
+                    className={`flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+                      active
+                        ? "bg-blue-700 font-medium text-white"
+                        : "text-indigo-100 hover:bg-white/10 hover:text-white"
+                    }`}
+                    href={link.href}
+                  >
+                    <NavigationIcon label={link.label} />
+                    {link.label}
+                  </Link>
                 </li>
               );
             })}
@@ -193,11 +157,7 @@ export function PortalLayout({
               strokeWidth="1.7"
             />
           </svg>
-          <span>
-            {workspaceName
-              ? "Aggregated platform metrics only"
-              : "Tenant-scoped workspace"}
-          </span>
+          <span>Tenant-scoped workspace</span>
         </div>
       </aside>
       <div className="flex min-h-screen min-w-0 flex-col">
@@ -229,35 +189,21 @@ export function PortalLayout({
                   {links.map((link) => {
                     const active = link.href === activeHref;
                     return (
-                      <li key={link.href ?? link.label}>
-                        {link.href && !link.unavailableReason ? (
-                          <Link
-                            aria-current={active ? "page" : undefined}
-                            className={`block rounded-lg px-3 py-2 text-sm ${
-                              active
-                                ? "bg-indigo-100 font-medium text-sv-ink"
-                                : "text-slate-700 hover:bg-sv-canvas"
-                            }`}
-                            href={link.href}
-                          >
-                            <span className="flex items-center gap-3">
-                              <NavigationIcon label={link.label} />
-                              {link.label}
-                            </span>
-                          </Link>
-                        ) : (
-                          <span
-                            aria-disabled="true"
-                            className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-500"
-                            title={link.unavailableReason}
-                          >
+                      <li key={link.href}>
+                        <Link
+                          aria-current={active ? "page" : undefined}
+                          className={`block rounded-lg px-3 py-2 text-sm ${
+                            active
+                              ? "bg-indigo-100 font-medium text-sv-ink"
+                              : "text-slate-700 hover:bg-sv-canvas"
+                          }`}
+                          href={link.href}
+                        >
+                          <span className="flex items-center gap-3">
                             <NavigationIcon label={link.label} />
-                            <span>{link.label}</span>
-                            <span className="ml-auto text-[10px] uppercase tracking-wide">
-                              Unavailable
-                            </span>
+                            {link.label}
                           </span>
-                        )}
+                        </Link>
                       </li>
                     );
                   })}
@@ -266,6 +212,20 @@ export function PortalLayout({
             </details>
           </div>
           <div className="flex items-center gap-3">
+            {user?.is_superuser && (
+              <Link
+                className="inline-flex min-h-9 items-center rounded-lg bg-sv-navy px-3 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sv-blue"
+                href={
+                  isPlatformAdmin
+                    ? "/admin/dashboard"
+                    : "/super-admin/dashboard"
+                }
+              >
+                {isPlatformAdmin
+                  ? "Switch to School Admin Dashboard"
+                  : "Switch to Super Admin Dashboard"}
+              </Link>
+            )}
             <ThemeToggle />
             <PortalSessionControls />
           </div>

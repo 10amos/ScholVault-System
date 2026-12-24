@@ -23,6 +23,11 @@ class AcademicSessionWriteSerializer(serializers.ModelSerializer):
 
 
 class TermSerializer(ReadOnlyModelSerializer):
+    academic_session_name = serializers.CharField(
+        source="academic_session.name",
+        read_only=True,
+    )
+
     class Meta:
         model = Term
         fields = "__all__"

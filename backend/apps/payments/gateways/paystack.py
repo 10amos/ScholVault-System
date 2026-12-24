@@ -108,7 +108,8 @@ def initialize_transaction(
     }
 
 
-def verify_transaction(reference):
+def verify_transaction(reference, *, transaction_id=None):
+    del transaction_id
     result = _request(
         "GET",
         f"/transaction/verify/{quote(reference, safe='')}",

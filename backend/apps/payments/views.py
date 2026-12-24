@@ -23,10 +23,8 @@ from apps.payments.gateway_services import (
     initialize_wallet_deposit,
     verify_and_process_deposit,
 )
-from apps.payments.gateways.paystack import (
-    PaymentProviderError,
-    verify_webhook_signature,
-)
+from apps.payments.gateways import flutterwave, paystack
+from apps.payments.gateways.paystack import PaymentProviderError
 from apps.payments.models import (
     InvoicePaymentAllocation,
     PaymentIntent,
@@ -255,7 +253,10 @@ class PaymentStatusView(APIView):
         ):
             raise Http404("Payment reference not found in the active school.")
         try:
-            intent = verify_and_process_deposit(reference)
+            intent = verify_and_process_deposit(
+                reference,
+                transaction_id=request.query_params.get("transaction_id"),
+            )
         except PaymentProviderError as exc:
             raise PaymentGatewayUnavailable(str(exc)) from exc
         except (DjangoValidationError, PaymentIntent.DoesNotExist) as exc:
@@ -289,16 +290,27 @@ class PaymentWebhookView(APIView):
         }
 
     def post(self, request, provider):
-        if provider.lower() != PaymentIntent.Provider.PAYSTACK.lower():
+        provider_code = provider.upper()
+        gateways = {
+            PaymentIntent.Provider.PAYSTACK: paystack,
+            PaymentIntent.Provider.FLUTTERWAVE: flutterwave,
+        }
+        gateway = gateways.get(provider_code)
+        if gateway is None:
             raise Http404("Unsupported payment provider.")
         raw_body = request.body
         event_key = hashlib.sha256(raw_body).hexdigest()
-        signature = request.headers.get("x-paystack-signature", "")
-        if not verify_webhook_signature(raw_body, signature):
+        signature_header = (
+            "verif-hash"
+            if provider_code == PaymentIntent.Provider.FLUTTERWAVE
+            else "x-paystack-signature"
+        )
+        signature = request.headers.get(signature_header, "")
+        if not gateway.verify_webhook_signature(raw_body, signature):
             PaymentWebhookEvent.objects.get_or_create(
                 event_key=event_key,
                 defaults={
-                    "provider": PaymentIntent.Provider.PAYSTACK,
+                    "provider": provider_code,
                     "signature_valid": False,
                     "status": PaymentWebhookEvent.Status.REJECTED,
                     "error": "Invalid webhook signature.",
@@ -315,7 +327,7 @@ class PaymentWebhookView(APIView):
             PaymentWebhookEvent.objects.get_or_create(
                 event_key=event_key,
                 defaults={
-                    "provider": PaymentIntent.Provider.PAYSTACK,
+                    "provider": provider_code,
                     "signature_valid": True,
                     "status": PaymentWebhookEvent.Status.REJECTED,
                     "error": "Signed webhook body was not valid JSON.",
@@ -330,12 +342,17 @@ class PaymentWebhookView(APIView):
         data = data if isinstance(data, dict) else {}
         event_type = payload.get("event", "") if isinstance(payload, dict) else ""
         event_type = event_type if isinstance(event_type, str) else ""
-        reference = data.get("reference", "")
+        reference = data.get(
+            "tx_ref"
+            if provider_code == PaymentIntent.Provider.FLUTTERWAVE
+            else "reference",
+            "",
+        )
         reference = reference if isinstance(reference, str) else ""
         event, created = PaymentWebhookEvent.objects.get_or_create(
             event_key=event_key,
             defaults={
-                "provider": PaymentIntent.Provider.PAYSTACK,
+                "provider": provider_code,
                 "event_type": str(event_type)[:80],
                 "reference": reference[:100],
                 "signature_valid": True,
@@ -370,7 +387,12 @@ class PaymentWebhookView(APIView):
         if event.status == PaymentWebhookEvent.Status.PROCESSED:
             return Response({"status": "processed", "duplicate": True})
 
-        if event_type not in {"charge.success", "charge.failed", "charge.abandoned"}:
+        supported_events = (
+            {"charge.completed"}
+            if provider_code == PaymentIntent.Provider.FLUTTERWAVE
+            else {"charge.success", "charge.failed", "charge.abandoned"}
+        )
+        if event_type not in supported_events:
             event.status = PaymentWebhookEvent.Status.PROCESSED
             event.processed_at = timezone.now()
             event.save(update_fields=["status", "processed_at"])
@@ -385,7 +407,13 @@ class PaymentWebhookView(APIView):
             )
 
         try:
-            verify_and_process_deposit(reference)
+            verify_and_process_deposit(
+                reference,
+                transaction_id=data.get("id")
+                if provider_code == PaymentIntent.Provider.FLUTTERWAVE
+                else None,
+                provider_code=provider_code,
+            )
         except PaymentProviderError:
             return Response(
                 {"detail": "Provider verification is temporarily unavailable."},

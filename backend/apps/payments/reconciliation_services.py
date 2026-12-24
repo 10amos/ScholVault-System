@@ -34,6 +34,7 @@ def _provider_status(value):
 def run_reconciliation(
     *,
     school,
+    provider=PaymentIntent.Provider.PAYSTACK,
     start_date,
     end_date,
     provider_transactions,
@@ -53,7 +54,7 @@ def run_reconciliation(
     intents = list(
         PaymentIntent.objects.filter(
             school=school,
-            provider=PaymentIntent.Provider.PAYSTACK,
+            provider=provider,
             created_at__gte=start_at,
             created_at__lt=end_at,
         ).order_by("created_at", "pk")
@@ -65,7 +66,7 @@ def run_reconciliation(
             intent_by_reference[intent.provider_reference] = intent
     run = ReconciliationRun.objects.create(
         school=school,
-        provider=PaymentIntent.Provider.PAYSTACK,
+        provider=provider,
         run_reference=f"RECON-{uuid.uuid4().hex.upper()}",
         start_date=start_date,
         end_date=end_date,
@@ -118,7 +119,7 @@ def run_reconciliation(
             internal_status = internal.status
             internal_journal_exists = (
                 LedgerJournal.objects.filter(
-                    reference=f"PAYSTACK:{internal.reference}",
+                    reference=f"{internal.provider}:{internal.reference}",
                     status=LedgerJournal.Status.POSTED,
                 ).exists()
                 if internal_status == PaymentIntent.Status.SUCCESSFUL
@@ -162,7 +163,7 @@ def run_reconciliation(
         internal_journal_missing = (
             intent.status == PaymentIntent.Status.SUCCESSFUL
             and not LedgerJournal.objects.filter(
-                reference=f"PAYSTACK:{intent.reference}",
+                reference=f"{intent.provider}:{intent.reference}",
                 status=LedgerJournal.Status.POSTED,
             ).exists()
         )

@@ -1,36 +1,12 @@
+import re
+
 from rest_framework import serializers
 
 from apps.core.serializers import ReadOnlyModelSerializer
 from apps.schools.models import School, SchoolSettings
 
 
-class SchoolSerializer(ReadOnlyModelSerializer):
-    class Meta:
-        model = School
-        fields = "__all__"
-
-
-class PlatformSchoolSummarySerializer(serializers.ModelSerializer):
-    class Meta:
-        model = School
-        fields = (
-            "id",
-            "name",
-            "school_code",
-            "city",
-            "state",
-            "country",
-            "status",
-            "created_at",
-        )
-
-
-class PlatformSchoolCreateSerializer(serializers.ModelSerializer):
-    school_code = serializers.RegexField(
-        regex=r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
-        max_length=32,
-    )
-
+class PlatformSchoolOnboardSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
         fields = (
@@ -43,22 +19,27 @@ class PlatformSchoolCreateSerializer(serializers.ModelSerializer):
             "state",
             "country",
         )
-        extra_kwargs = {
-            "email": {"required": False, "allow_blank": True},
-            "phone_number": {"required": False, "allow_blank": True},
-            "address": {"required": False, "allow_blank": True},
-            "city": {"required": False, "allow_blank": True},
-            "state": {"required": False, "allow_blank": True},
-            "country": {"required": False},
-        }
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("School name cannot be blank.")
+        return value
 
     def validate_school_code(self, value):
-        school_code = value.strip().upper()
-        if School.objects.filter(school_code__iexact=school_code).exists():
+        value = value.strip().upper()
+        if not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]*", value):
             raise serializers.ValidationError(
-                "A school with this school code already exists."
+                "Use letters, numbers, hyphens, and underscores; "
+                "start with a letter or number."
             )
-        return school_code
+        return value
+
+
+class SchoolSerializer(ReadOnlyModelSerializer):
+    class Meta:
+        model = School
+        fields = "__all__"
 
 
 class SchoolProfileSerializer(serializers.ModelSerializer):

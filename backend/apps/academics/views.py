@@ -78,9 +78,18 @@ class AcademicSessionViewSet(ModelViewSet):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        school = get_active_school(request, required=False)
+        if school is None:
+            raise ValidationError(
+                {
+                    "school": (
+                        "Select an active school before creating an academic session."
+                    )
+                }
+            )
         try:
             session = create_academic_session(
-                school=get_active_school(request),
+                school=school,
                 actor=request.user,
                 **serializer.validated_data,
             )

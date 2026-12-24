@@ -137,6 +137,10 @@ class ProviderReconciliationRecordSerializer(serializers.Serializer):
 
 
 class ReconciliationRunCreateSerializer(serializers.Serializer):
+    provider = serializers.ChoiceField(
+        choices=PaymentIntent.Provider.choices,
+        default=PaymentIntent.Provider.PAYSTACK,
+    )
     start_date = serializers.DateField()
     end_date = serializers.DateField()
     provider_transactions = ProviderReconciliationRecordSerializer(

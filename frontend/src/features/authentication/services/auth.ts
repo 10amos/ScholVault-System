@@ -1,5 +1,18 @@
 import { apiRequest } from "@/services/api";
-import type { AuthUser, SessionResponse } from "@/features/authentication/types/auth";
+import type {
+  AuthUser,
+  SessionResponse,
+} from "@/features/authentication/types/auth";
+
+export type SchoolOption = {
+  id: string;
+  name: string;
+  school_code?: string;
+  status?: "ACTIVE" | "INACTIVE" | "SUSPENDED";
+  city?: string;
+  state?: string;
+  country?: string;
+};
 
 export async function login(email: string, password: string) {
   return apiRequest<SessionResponse>("/auth/login/", {
@@ -86,4 +99,8 @@ export function selectActiveSchool(schoolId: string) {
       body: JSON.stringify({ school_id: schoolId }),
     },
   );
+}
+
+export function getAvailableSchools() {
+  return apiRequest<SchoolOption[]>("/schools/");
 }

@@ -49,9 +49,33 @@ class LifecycleInputSerializer(serializers.Serializer):
 
 
 class StudentEnrollmentSerializer(ReadOnlyModelSerializer):
+    academic_session_name = serializers.CharField(
+        source="academic_session.name",
+        read_only=True,
+    )
+    class_name = serializers.CharField(source="class_level.name", read_only=True)
+    class_level_number = serializers.IntegerField(
+        source="class_level.level",
+        read_only=True,
+    )
+
     class Meta:
         model = StudentEnrollment
-        fields = "__all__"
+        fields = [
+            "id",
+            "student",
+            "school",
+            "academic_session",
+            "academic_session_name",
+            "class_level",
+            "class_name",
+            "class_level_number",
+            "enrollment_date",
+            "withdrawal_date",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
 
 
 class StudentProfileSerializer(serializers.ModelSerializer):

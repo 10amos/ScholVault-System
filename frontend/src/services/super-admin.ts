@@ -1,6 +1,24 @@
 import { apiRequest } from "@/services/api";
 
+export type PlatformProviderState =
+  | "NOT_SELECTED"
+  | "NOT_CONFIGURED"
+  | "LIVE_KEY_BLOCKED"
+  | "SANDBOX_CONFIGURED"
+  | "KEY_FORMAT_REVIEW"
+  | "UNAVAILABLE";
+
 export type PlatformWebhookStatus = "RECEIVED" | "PROCESSED" | "REJECTED";
+
+export type PlatformPaymentProvider = {
+  key: string;
+  name: string;
+  implemented: boolean;
+  environment: string;
+  state: PlatformProviderState;
+  live_processing_enabled: boolean;
+  capability: string;
+};
 
 export type PlatformWebhookEvent = {
   event_key: string;
@@ -27,15 +45,7 @@ export type PlatformPaymentOverview = {
     webhook_processing_rate_24h: number | null;
     provider_api_latency_ms: number | null;
   };
-  providers: {
-    key: string;
-    name: string;
-    implemented: boolean;
-    environment: string;
-    state: string;
-    live_processing_enabled: boolean;
-    capability: string;
-  }[];
+  providers: PlatformPaymentProvider[];
   events: PlatformWebhookEvent[];
   pagination: {
     count: number;
@@ -59,8 +69,12 @@ export function getPlatformPaymentOverview({
     limit: String(limit),
     offset: String(offset),
   });
-  if (search.trim()) query.set("search", search.trim());
-  if (status) query.set("status", status);
+  if (search.trim()) {
+    query.set("search", search.trim());
+  }
+  if (status) {
+    query.set("status", status);
+  }
   return apiRequest<PlatformPaymentOverview>(
     `/payments/platform-overview/?${query.toString()}`,
   );

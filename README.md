@@ -71,9 +71,18 @@ superuser only through Django's management command:
 docker compose exec backend python manage.py createsuperuser
 ```
 
+For production delivery, set `EMAIL_PROVIDER=RESEND`, `RESEND_API_KEY`, and
+`DEFAULT_FROM_EMAIL` to an address on a domain verified with Resend. The
+backend connects to Resend over SMTP; keep the API key only in the backend
+environment, never in a `NEXT_PUBLIC_*` variable. Set
+`CONTACT_INQUIRY_RECIPIENT` to the inbox that should receive website enquiries.
+The contact endpoint is limited by `CONTACT_EMAIL_THROTTLE_RATE` (5 requests
+per hour by default). Restart the backend and Celery services after changing
+email environment settings.
+
 Public registration is limited to invited parents; school staff accounts are
 created through school-issued invitations. In production, configure a
-transactional SMTP provider, HTTPS, trusted CORS/CSRF origins, and secure
+transactional email provider, HTTPS, trusted CORS/CSRF origins, and secure
 cookies before accepting real traffic.
 
 ## Common commands

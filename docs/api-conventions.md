@@ -64,6 +64,35 @@ readable cookies.
 | POST | `/api/v1/auth/schools/{school_id}/suspend/` | Platform superuser | Suspend a school. |
 | POST | `/api/v1/auth/schools/{school_id}/reactivate/` | Platform superuser | Reactivate a school. |
 
+## Platform payment overview
+
+| Method | URL | Authentication / permission | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/v1/payments/platform-overview/` | Authenticated platform superuser | Read provider capability/configuration state, verified Paystack deposits from the last 24 hours, and paginated sanitized webhook events. Supports `limit`, `offset`, `search`, and webhook `status` filters. |
+
+The endpoint is read-only. It never returns provider credentials, raw webhook
+payloads, or provider error details. Paystack is sandbox-only; this endpoint
+does not perform health probes or enable live processing, retries, settlements,
+or KYC review.
+
+## Platform school onboarding
+
+| Method | URL | Authentication / permission | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/v1/schools/onboard/` | Authenticated platform superuser | Create a school tenant, its default settings, and an audit record. School codes are normalized to uppercase and must be unique. |
+
+This endpoint does not create user accounts or passwords. Invite a school
+administrator separately through the existing school staff-invitation flow
+after selecting the new tenant.
+
+## Fee structures
+
+`POST /api/v1/fees/structures/` resolves the school from the caller's active
+membership. The academic session, term, class, and fee category must all belong
+to that school, and the term must belong to the selected session. Submit
+`amount` as a decimal string with at most two fractional digits; responses
+include related names alongside their IDs for readable listings.
+
 ### Request examples
 
 Parent registration:
@@ -178,8 +207,16 @@ school is authoritative.
   exist.
 
 The development email backend writes messages to the ignored
-`backend/dev-emails/` directory. Production should configure an SMTP backend,
-HTTPS, explicit trusted origins, and secure cookie settings.
+`backend/dev-emails/` directory. Production email can use Resend's SMTP
+service by setting `EMAIL_PROVIDER=RESEND`, `RESEND_API_KEY`, and a verified
+`DEFAULT_FROM_EMAIL`. The API key belongs only in the backend environment.
+
+| Method | URL | Authentication / permission | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/v1/contact/` | Public; scoped rate limit | Validate consent and contact details, then email the enquiry to `CONTACT_INQUIRY_RECIPIENT`; the supplied address is used only as reply-to. |
+
+Contact submissions are not persisted. Delivery failures return a service
+unavailable response rather than reporting false success.
 
 ## School-management APIs
 
@@ -191,51 +228,5 @@ resource families are `/schools/`, `/students/`, `/parents/`, `/academics/`,
 administrator write operations require the appropriate active-school role;
 parent reads are restricted to linked students and invoices.
 
-### Platform dashboard
-
-`GET /api/v1/schools/platform-overview/` is restricted to authenticated
-Django platform superusers (`is_superuser=True`); a school-level
-`SUPER_ADMIN` membership alone does not grant access. It returns counts of
-schools by account status and a paginated, searchable directory containing
-only school name, code, location, status, and creation time. Optional
-`limit`/`offset` parameters use the standard limit-offset convention; `search`
-matches school name, code, city, or state, and optional `status` filters the
-directory by account status. The summary counts are platform-wide and are
-unaffected by search or status filters.
-
-This school-registry endpoint intentionally excludes student and ledger
-records, school contact details, and street addresses. The platform payments
-endpoint below exposes verified Paystack deposit aggregates and stored webhook
-processing state. Provider uptime, settlement batches, and KYC reviews are not
-available as platform data.
-
-`POST /api/v1/schools/` is also restricted to platform superusers. It accepts a
-school name and unique code, with optional email, phone, street address, city,
-state, and country fields. The code is normalized to uppercase. Provisioning
-uses the existing school service to create the active tenant, default
-NGN/Africa-Lagos settings, and an audit record. The response contains only the
-school-directory summary fields; it does not create or invite a school
-administrator. Staff invitations remain a separate active-school operation.
-
-### Platform payment gateway overview
-
-`GET /api/v1/payments/platform-overview/` is restricted to authenticated
-Django platform superusers. It reports verified Paystack wallet deposits from
-the preceding 24 hours, webhook event processing counts, sandbox credential
-configuration state, and a paginated webhook-event directory. Optional
-`limit`/`offset` parameters use limit-offset pagination; `search` matches the
-event key, provider, event type, payment reference, or related school name;
-`status` accepts `RECEIVED`, `PROCESSED`, or `REJECTED`.
-
-The endpoint never returns provider credentials, raw webhook payloads, or
-personal payment data. The deposit aggregate includes only `SUCCESSFUL`
-Paystack intents with a backend verification timestamp. Webhook processing
-rate is computed from stored events; provider uptime and API latency are not
-measured. Providus virtual accounts and NIBSS settlement are not integrated.
-This endpoint does not ping providers, retry webhooks, configure integrations,
-or create settlement batches.
-
-There is no cross-school payout-batch workflow or school KYC data model yet.
-The super-admin settlement and compliance routes therefore show explicit
-unavailable states and disable release, review, and export actions until their
-backend workflows and permissions exist.
+Academic term creation requires an `academic_session` ID belonging to the
+active school. The API rejects missing IDs and sessions from another school.

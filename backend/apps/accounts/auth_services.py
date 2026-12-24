@@ -230,6 +230,44 @@ def issue_parent_invitation(
 
 
 @transaction.atomic
+def resend_parent_invitation(*, school, email, invited_by, request):
+    normalized_email = User.objects.normalize_email(email).casefold()
+    invitation = (
+        ParentRegistrationInvitation.objects.select_for_update()
+        .select_related("student")
+        .filter(
+            school=school,
+            email__iexact=normalized_email,
+            status=ParentRegistrationInvitation.Status.PENDING,
+        )
+        .first()
+    )
+    if invitation is None:
+        raise DjangoValidationError(
+            {"email": "No pending parent invitation exists for this email."}
+        )
+
+    student = invitation.student
+    relationship_type = invitation.relationship_type
+    if invitation.expires_at <= timezone.now():
+        invitation.status = ParentRegistrationInvitation.Status.EXPIRED
+        invitation.save(update_fields=["status", "updated_at"])
+    else:
+        invitation.status = ParentRegistrationInvitation.Status.CANCELED
+        invitation.canceled_at = timezone.now()
+        invitation.save(update_fields=["status", "canceled_at", "updated_at"])
+
+    return issue_parent_invitation(
+        school=school,
+        email=normalized_email,
+        student=student,
+        relationship_type=relationship_type,
+        invited_by=invited_by,
+        request=request,
+    )
+
+
+@transaction.atomic
 def register_parent_from_invitation(
     *, email, password, first_name, last_name, phone_number, reference, request
 ):

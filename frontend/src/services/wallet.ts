@@ -31,6 +31,7 @@ export type Page<T> = {
 
 export type PaymentIntent = {
   id: string;
+  provider: "PAYSTACK" | "FLUTTERWAVE";
   reference: string;
   amount: string;
   currency: string;
@@ -86,8 +87,11 @@ export function initializeDeposit(
   });
 }
 
-export function verifyPayment(reference: string) {
+export function verifyPayment(reference: string, transactionId?: string | null) {
+  const query = new URLSearchParams();
+  if (transactionId) query.set("transaction_id", transactionId);
+  const suffix = query.size ? `?${query.toString()}` : "";
   return apiRequest<PaymentIntent>(
-    `/payments/${encodeURIComponent(reference)}/status/`,
+    `/payments/${encodeURIComponent(reference)}/status/${suffix}`,
   );
 }

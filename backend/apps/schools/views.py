@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Sum
 from django.utils import timezone
+from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
@@ -11,7 +12,6 @@ from apps.academics.models import AcademicSession, Term
 from apps.accounts.models import SchoolMembership
 from apps.accounts.tenancy import get_active_school
 from apps.audit.models import AuditLog
-from apps.core.pagination import OptionalLimitOffsetPagination
 from apps.core.permissions import (
     IsFinancialStaff,
     IsPlatformSuperAdmin,
@@ -23,8 +23,7 @@ from apps.invoices.models import Invoice
 from apps.parents.models import Parent
 from apps.schools.models import School, SchoolSettings
 from apps.schools.serializers import (
-    PlatformSchoolCreateSerializer,
-    PlatformSchoolSummarySerializer,
+    PlatformSchoolOnboardSerializer,
     SchoolProfileSerializer,
     SchoolSerializer,
     SchoolSettingsSerializer,
@@ -42,28 +41,6 @@ class SchoolViewSet(TenantScopedReadOnlyViewSet):
     queryset = School.objects.all()
     serializer_class = SchoolSerializer
 
-    def get_permissions(self):
-        if getattr(self, "action", None) == "create":
-            return [IsAuthenticated(), IsPlatformSuperAdmin()]
-        return super().get_permissions()
-
-    def create(self, request, *args, **kwargs):
-        serializer = PlatformSchoolCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            school = create_school(
-                actor=request.user,
-                **serializer.validated_data,
-            )
-        except DjangoValidationError as exc:
-            raise ValidationError(
-                exc.message_dict if hasattr(exc, "message_dict") else exc.messages
-            ) from exc
-        return Response(
-            PlatformSchoolSummarySerializer(school).data,
-            status=201,
-        )
-
     def get_queryset(self):
         school = get_active_school(
             self.request,
@@ -72,6 +49,26 @@ class SchoolViewSet(TenantScopedReadOnlyViewSet):
         if school is not None:
             return School.objects.filter(pk=school.pk)
         return School.objects.for_user(self.request.user)
+
+
+class PlatformSchoolOnboardView(APIView):
+    permission_classes = [IsAuthenticated, IsPlatformSuperAdmin]
+
+    def post(self, request):
+        serializer = PlatformSchoolOnboardSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            school = create_school(
+                actor=request.user,
+                **serializer.validated_data,
+            )
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+            raise ValidationError(detail) from exc
+        return Response(
+            SchoolProfileSerializer(school).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class SchoolSettingsViewSet(TenantScopedReadOnlyViewSet):
@@ -228,55 +225,5 @@ class SchoolDashboardView(APIView):
                     }
                     for event in recent_activity
                 ],
-            }
-        )
-
-
-class PlatformDashboardView(APIView):
-    permission_classes = [IsAuthenticated, IsPlatformSuperAdmin]
-
-    def get(self, request):
-        schools = School.objects.all()
-        search = request.query_params.get("search", "").strip()
-        status_filter = request.query_params.get("status", "").strip().upper()
-        if status_filter and status_filter not in School.Status.values:
-            raise ValidationError({"status": "Select a valid school status."})
-        if search:
-            schools = schools.filter(
-                Q(name__icontains=search)
-                | Q(school_code__icontains=search)
-                | Q(city__icontains=search)
-                | Q(state__icontains=search)
-            )
-        if status_filter:
-            schools = schools.filter(status=status_filter)
-
-        counts = School.objects.aggregate(
-            total=Count("id"),
-            active=Count("id", filter=Q(status=School.Status.ACTIVE)),
-            inactive=Count("id", filter=Q(status=School.Status.INACTIVE)),
-            suspended=Count("id", filter=Q(status=School.Status.SUSPENDED)),
-        )
-        paginator = OptionalLimitOffsetPagination()
-        ordered_schools = schools.order_by("name", "id")
-        page = paginator.paginate_queryset(ordered_schools, request, view=self)
-        results = page if page is not None else ordered_schools
-
-        return Response(
-            {
-                "summary": {
-                    "total_schools": counts["total"],
-                    "active_schools": counts["active"],
-                    "inactive_schools": counts["inactive"],
-                    "suspended_schools": counts["suspended"],
-                },
-                "schools": PlatformSchoolSummarySerializer(results, many=True).data,
-                "pagination": {
-                    "count": paginator.count if page is not None else results.count(),
-                    "next": paginator.get_next_link() if page is not None else None,
-                    "previous": (
-                        paginator.get_previous_link() if page is not None else None
-                    ),
-                },
             }
         )

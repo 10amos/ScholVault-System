@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.http import Http404
@@ -13,6 +14,7 @@ from apps.accounts.auth_services import (
     issue_email_verification,
     issue_parent_invitation,
     record_auth_event,
+    resend_parent_invitation,
 )
 from apps.accounts.models import AuthEvent, SchoolMembership, User
 from apps.accounts.tenancy import get_active_school
@@ -23,6 +25,7 @@ from apps.parents.models import Parent, ParentStudentRelationship
 from apps.parents.serializers import (
     ParentDetailSerializer,
     ParentInvitationRequestSerializer,
+    ParentInvitationResendSerializer,
     ParentSerializer,
     ParentStudentLinkSerializer,
     ParentStudentRelationshipSerializer,
@@ -53,6 +56,7 @@ class ParentViewSet(ModelViewSet):
                 "partial_update",
                 "invite",
                 "invitations",
+                "resend_invitation",
                 "link_student",
                 "unlink_student",
             }
@@ -230,8 +234,51 @@ class ParentViewSet(ModelViewSet):
                 "student_id": str(invitation.student_id),
                 "status": invitation.status,
                 "expires_at": invitation.expires_at,
+                "email_delivery": (
+                    "local_outbox"
+                    if settings.EMAIL_BACKEND
+                    == "django.core.mail.backends.filebased.EmailBackend"
+                    else "provider"
+                ),
             },
             status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="invitations/resend",
+        throttle_classes=[ScopedRateThrottle],
+    )
+    def resend_invitation(self, request):
+        serializer = ParentInvitationResendSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            invitation = resend_parent_invitation(
+                school=get_active_school(request),
+                email=serializer.validated_data["email"],
+                invited_by=request.user,
+                request=request,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError(
+                exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+            ) from exc
+        return Response(
+            {
+                "id": str(invitation.pk),
+                "email": invitation.email,
+                "student_id": str(invitation.student_id),
+                "status": invitation.status,
+                "expires_at": invitation.expires_at,
+                "email_delivery": (
+                    "local_outbox"
+                    if settings.EMAIL_BACKEND
+                    == "django.core.mail.backends.filebased.EmailBackend"
+                    else "provider"
+                ),
+            },
+            status=status.HTTP_200_OK,
         )
 
     @action(detail=True, methods=["post"], url_path="link-student")

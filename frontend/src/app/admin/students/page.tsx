@@ -2,6 +2,8 @@ import Link from "next/link";
 
 import { ResourcePage } from "@/features/management/ResourcePage";
 
+export const instant = false;
+
 export default function AdminStudentsPage() {
   return (
     <div className="space-y-5">

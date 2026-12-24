@@ -1,5 +1,7 @@
-import { PlatformDashboard } from "@/features/management/PlatformDashboard";
+import { PlatformTenantOverview } from "@/features/management/PlatformTenantOverview";
 
-export default function PlatformOverviewPage() {
-  return <PlatformDashboard />;
+export const instant = false;
+
+export default function SuperAdminDashboardPage() {
+  return <PlatformTenantOverview />;
 }

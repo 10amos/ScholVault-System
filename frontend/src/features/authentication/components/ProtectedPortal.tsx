@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { useAuth } from "@/features/authentication/hooks/useAuth";
-import { selectActiveSchool } from "@/features/authentication/services/auth";
+import {
+  getAvailableSchools,
+  selectActiveSchool,
+  type SchoolOption,
+} from "@/features/authentication/services/auth";
 import type { SchoolMembership } from "@/features/authentication/types/auth";
 
 type ProtectedPortalProps = {
@@ -23,6 +27,8 @@ export function ProtectedPortal({
   const router = useRouter();
   const [selecting, setSelecting] = useState(false);
   const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [platformSchools, setPlatformSchools] = useState<SchoolOption[]>([]);
+  const [loadingPlatformSchools, setLoadingPlatformSchools] = useState(true);
 
   const schools = useMemo(() => {
     const uniqueSchools = new Map<string, SchoolMembership["school_name"]>();
@@ -35,12 +41,41 @@ export function ProtectedPortal({
   }, [user?.memberships]);
 
   useEffect(() => {
-    if (!loading && !user) {
-      router.replace("/login");
+    if (requirePlatformAdmin || !user?.is_superuser || user.active_school) {
       return;
     }
-    if (user?.is_superuser && !requirePlatformAdmin) {
-      router.replace("/super-admin/dashboard");
+
+    let active = true;
+    void getAvailableSchools()
+      .then((availableSchools) => {
+        if (active) {
+          setPlatformSchools(availableSchools);
+          setSelectionError(null);
+        }
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setSelectionError(
+            caught instanceof Error
+              ? caught.message
+              : "Unable to load schools.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingPlatformSchools(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [requirePlatformAdmin, user?.active_school, user?.is_superuser]);
+
+  useEffect(() => {
+    if (!loading && !user) {
+      router.replace("/login");
       return;
     }
     if (user && requirePlatformAdmin && !user.is_superuser) {
@@ -96,6 +131,59 @@ export function ProtectedPortal({
   if (requirePlatformAdmin && !user.is_superuser) {
     return <p className="p-8 text-slate-600">Redirecting…</p>;
   }
+  if (!requirePlatformAdmin && user.is_superuser && !user.active_school) {
+    return (
+      <main className="mx-auto max-w-xl p-8">
+        <h1 className="text-2xl font-semibold">Choose a school</h1>
+        <p className="mt-2 text-slate-600">
+          Select the school you want to manage. School records will be created
+          only for the selected school.
+        </p>
+        {selectionError && (
+          <p className="mt-4 text-sm text-red-700" role="alert">
+            {selectionError}
+          </p>
+        )}
+        {platformSchools.length > 0 && (
+          <>
+            <label
+              className="mt-6 block text-sm font-medium"
+              htmlFor="active-school"
+            >
+              School
+            </label>
+            <select
+              className="mt-2 w-full rounded-md border border-slate-300 bg-white p-3"
+              disabled={selecting || loadingPlatformSchools}
+              id="active-school"
+              onChange={(event) => void handleSelectSchool(event.target.value)}
+              value=""
+            >
+              <option disabled value="">
+                Select a school
+              </option>
+              {platformSchools.map((school) => (
+                <option key={school.id} value={school.id}>
+                  {school.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        {loadingPlatformSchools && (
+          <p className="mt-3 text-sm text-slate-600">Loading schools…</p>
+        )}
+        {!loadingPlatformSchools &&
+          !selectionError &&
+          platformSchools.length === 0 && (
+            <p className="mt-4 text-sm text-slate-600">
+              No schools are available to manage yet.
+            </p>
+          )}
+        {selecting && <p className="mt-3 text-sm">Switching school…</p>}
+      </main>
+    );
+  }
   if (!user.is_superuser && !user.active_school && schools.length > 0) {
     return (
       <main className="mx-auto max-w-xl p-8">
@@ -135,6 +223,7 @@ export function ProtectedPortal({
     );
   }
   if (
+    !requirePlatformAdmin &&
     !user.is_superuser &&
     user.active_school &&
     !user.roles.some((role) => allowedRoles.includes(role))

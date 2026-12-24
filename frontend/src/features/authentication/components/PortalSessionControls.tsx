@@ -1,15 +1,54 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useAuth } from "@/features/authentication/hooks/useAuth";
-import { selectActiveSchool } from "@/features/authentication/services/auth";
+import {
+  getAvailableSchools,
+  selectActiveSchool,
+  type SchoolOption,
+} from "@/features/authentication/services/auth";
 
 export function PortalSessionControls() {
   const { user, logout, reload } = useAuth();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [platformSchools, setPlatformSchools] = useState<SchoolOption[]>([]);
+  const [loadingSchools, setLoadingSchools] = useState(true);
+
+  useEffect(() => {
+    if (!user?.is_superuser) {
+      return;
+    }
+
+    let active = true;
+    void getAvailableSchools()
+      .then((availableSchools) => {
+        if (active) {
+          setPlatformSchools(availableSchools);
+          setError(null);
+        }
+      })
+      .catch((caught: unknown) => {
+        if (active) {
+          setError(
+            caught instanceof Error
+              ? caught.message
+              : "Unable to load schools.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingSchools(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.is_superuser]);
 
   async function handleSchoolChange(schoolId: string) {
     setError(null);
@@ -42,28 +81,37 @@ export function PortalSessionControls() {
     ...new Map(
       user.memberships
         .filter((membership) => membership.is_active)
-        .map((membership) => [
-          membership.school,
-          membership.school_name,
-        ]),
+        .map((membership) => [membership.school, membership.school_name]),
     ),
-  ];
+  ].map(([id, name]) => ({ id, name }));
+  const schoolOptions = user.is_superuser ? platformSchools : schools;
+  const showSchoolSelector = user.is_superuser || schools.length > 1;
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {schools.length > 1 && (
+      {showSchoolSelector && (
         <label className="flex items-center gap-2 text-sm text-slate-600">
           <span className="sr-only">Active school</span>
           <select
             aria-label="Active school"
-            className="max-w-48 rounded-md border border-slate-300 bg-white px-2 py-1.5"
+            className="max-w-48 rounded-md border border-slate-300 bg-white px-2 py-1.5 disabled:cursor-wait disabled:opacity-60"
+            disabled={
+              user.is_superuser &&
+              (loadingSchools || schoolOptions.length === 0)
+            }
             onChange={(event) => void handleSchoolChange(event.target.value)}
             value={user.active_school?.id ?? ""}
           >
-            {!user.active_school && <option value="">Choose school</option>}
-            {schools.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
+            <option value="">
+              {loadingSchools
+                ? "Loading schools…"
+                : schoolOptions.length === 0
+                  ? "No schools available"
+                  : "Choose school"}
+            </option>
+            {schoolOptions.map((school) => (
+              <option key={school.id} value={school.id}>
+                {school.name}
               </option>
             ))}
           </select>

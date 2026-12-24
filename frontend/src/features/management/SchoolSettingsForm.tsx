@@ -14,6 +14,10 @@ type SchoolProfile = {
   country: string;
 };
 
+type SchoolProfileResponse = Partial<{
+  [Field in keyof SchoolProfile]: string | null;
+}>;
+
 type SchoolSettings = {
   currency: string;
   timezone: string;
@@ -44,6 +48,18 @@ const initialSettings: SchoolSettings = {
   auto_generate_admission_numbers: true,
 };
 
+function normalizeProfile(profile: SchoolProfileResponse): SchoolProfile {
+  return {
+    name: profile.name ?? "",
+    email: profile.email ?? "",
+    phone_number: profile.phone_number ?? "",
+    address: profile.address ?? "",
+    city: profile.city ?? "",
+    state: profile.state ?? "",
+    country: profile.country ?? "",
+  };
+}
+
 export function SchoolSettingsForm() {
   const [profile, setProfile] = useState(initialProfile);
   const [settings, setSettings] = useState(initialSettings);
@@ -56,12 +72,12 @@ export function SchoolSettingsForm() {
   useEffect(() => {
     let active = true;
     void Promise.all([
-      apiRequest<SchoolProfile>("/schools/profile/"),
+      apiRequest<SchoolProfileResponse>("/schools/profile/"),
       apiRequest<SchoolSettings>("/schools/settings/"),
     ])
       .then(([school, schoolSettings]) => {
         if (active) {
-          setProfile(school);
+          setProfile(normalizeProfile(school));
           setSettings(schoolSettings);
         }
       })
@@ -93,16 +109,14 @@ export function SchoolSettingsForm() {
         profileBody.append(key, value),
       );
       if (logo) profileBody.append("logo", logo);
-      const profilePayload = logo
-        ? profileBody
-        : JSON.stringify(profile);
+      const profilePayload = logo ? profileBody : JSON.stringify(profile);
       await apiRequest("/schools/profile/", {
         method: "PATCH",
         body: profilePayload,
       });
       await apiRequest("/schools/settings/", {
-          method: "PATCH",
-          body: JSON.stringify(settings),
+        method: "PATCH",
+        body: JSON.stringify(settings),
       });
       setMessage("School profile and settings saved.");
     } catch (caught) {
@@ -128,8 +142,19 @@ export function SchoolSettingsForm() {
           School settings
         </h1>
       </header>
-      {error && <p className="rounded-md bg-red-50 p-3 text-red-800" role="alert">{error}</p>}
-      {message && <p className="rounded-md bg-emerald-50 p-3 text-emerald-800" role="status">{message}</p>}
+      {error && (
+        <p className="rounded-md bg-red-50 p-3 text-red-800" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p
+          className="rounded-md bg-emerald-50 p-3 text-emerald-800"
+          role="status"
+        >
+          {message}
+        </p>
+      )}
       <fieldset className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
         <legend className="px-2 font-semibold">School profile</legend>
         {Object.keys(profile).map((field) => (
@@ -172,7 +197,11 @@ export function SchoolSettingsForm() {
             {field.replaceAll("_", " ")}
             <input
               className="rounded-md border border-slate-300 px-3 py-2 font-normal"
-              type={field.includes("days") || field.includes("period") ? "number" : "text"}
+              type={
+                field.includes("days") || field.includes("period")
+                  ? "number"
+                  : "text"
+              }
               value={settings[field]}
               onChange={(event) =>
                 setSettings((current) => ({

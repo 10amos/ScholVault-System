@@ -2,43 +2,51 @@
 
 import { useState, type FormEvent } from "react";
 
+import { ApiError, apiRequest } from "@/services/api";
+
 export function ContactInquiryForm() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
     setError(null);
-    const recipient = process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim();
-    if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
-      setError(
-        "Online enquiry delivery is not configured with a valid contact email. Please try again later or contact your school administrator.",
-      );
-      return;
-    }
+    setSubmitting(true);
+    const form = event.currentTarget;
+    const data = new FormData(form);
 
-    const data = new FormData(event.currentTarget);
-    const subject = `ScholVault enquiry: ${String(data.get("enquiryType"))}`;
-    const body = [
-      `Name: ${String(data.get("name"))}`,
-      `Email: ${String(data.get("email"))}`,
-      `School or organisation: ${String(data.get("organisation"))}`,
-      `Role: ${String(data.get("role"))}`,
-      "",
-      String(data.get("message")),
-    ].join("\n");
-    const query = new URLSearchParams({ subject, body });
-    window.location.href = `mailto:${recipient}?${query.toString()}`;
-    setMessage(
-      "An email draft is ready in your mail app. Send it there to complete your enquiry.",
-    );
+    try {
+      await apiRequest("/contact/", {
+        method: "POST",
+        body: JSON.stringify({
+          name: data.get("name"),
+          email: data.get("email"),
+          organisation: data.get("organisation"),
+          role: data.get("role"),
+          enquiry_type: data.get("enquiryType"),
+          message: data.get("message"),
+          consent: data.has("consent"),
+        }),
+      });
+      form.reset();
+      setMessage("Your enquiry has been sent. We’ll be in touch.");
+    } catch (caught) {
+      setError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Unable to send your enquiry right now. Please try again later.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
     <form
       className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-7"
-      onSubmit={submit}
+      onSubmit={(event) => void submit(event)}
     >
       <div>
         <h2 className="text-xl font-semibold">Send us an enquiry</h2>
@@ -174,10 +182,11 @@ export function ContactInquiryForm() {
       </div>
       <div className="mt-6 flex justify-end">
         <button
-          className="min-h-11 rounded-lg bg-sv-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sv-blue"
+          className="min-h-11 rounded-lg bg-sv-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sv-blue disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={submitting}
           type="submit"
         >
-          Prepare Enquiry
+          {submitting ? "Sending…" : "Send Enquiry"}
         </button>
       </div>
     </form>

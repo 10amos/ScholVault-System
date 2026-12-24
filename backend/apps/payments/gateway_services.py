@@ -15,6 +15,7 @@ from apps.ledger.services import (
 )
 from apps.notifications.tasks import send_financial_notification
 from apps.payments.gateways import paystack
+from apps.payments.gateways import flutterwave
 from apps.payments.models import PaymentIntent
 from apps.wallets.models import Wallet
 
@@ -24,11 +25,20 @@ class PaymentInitializationInProgress(Exception):
 
 
 def _configured_provider():
-    if settings.PAYMENT_PROVIDER != PaymentIntent.Provider.PAYSTACK:
+    return _provider_for(settings.PAYMENT_PROVIDER)
+
+
+def _provider_for(provider_code):
+    providers = {
+        PaymentIntent.Provider.PAYSTACK: paystack,
+        PaymentIntent.Provider.FLUTTERWAVE: flutterwave,
+    }
+    try:
+        return providers[provider_code]
+    except KeyError as exc:
         raise paystack.PaymentProviderError(
             "The configured payment provider is unsupported."
-        )
-    return paystack
+        ) from exc
 
 
 def initialize_wallet_deposit(*, wallet, amount, idempotency_key):
@@ -82,18 +92,21 @@ def initialize_wallet_deposit(*, wallet, amount, idempotency_key):
             )
         else:
             reference = f"SV-{uuid.uuid4().hex.upper()}"
+            provider_code = settings.PAYMENT_PROVIDER
+            provider = _provider_for(provider_code)
             intent = PaymentIntent.objects.create(
                 school=wallet.school,
                 parent=wallet.parent,
                 wallet=wallet,
                 reference=reference,
                 idempotency_key=idempotency_key,
-                provider=PaymentIntent.Provider.PAYSTACK,
+                provider=provider_code,
                 amount=amount,
                 currency=wallet.currency,
                 status=PaymentIntent.Status.INITIALIZING,
             )
 
+    provider = _provider_for(intent.provider)
     callback_url = (
         f"{settings.FRONTEND_URL.rstrip('/')}/parent/wallet/deposit"
         f"?reference={intent.reference}"
@@ -204,11 +217,11 @@ def apply_verified_deposit(*, reference, result):
         wallet_account = get_wallet_account(intent.wallet)
         post_journal(
             school=intent.school,
-            reference=f"PAYSTACK:{intent.reference}",
+            reference=f"{intent.provider}:{intent.reference}",
             transaction_type=LedgerJournal.TransactionType.DEPOSIT,
             amount=intent.amount,
             currency=intent.currency,
-            description="Verified Paystack wallet deposit",
+            description=f"Verified {intent.get_provider_display()} wallet deposit",
             entries=[
                 {
                     "account": clearing_account,
@@ -272,7 +285,20 @@ def apply_verified_deposit(*, reference, result):
     return intent
 
 
-def verify_and_process_deposit(reference):
-    provider = _configured_provider()
-    result = provider.verify_transaction(reference)
+def verify_and_process_deposit(reference, *, transaction_id=None, provider_code=None):
+    intent = PaymentIntent.objects.get(reference=reference)
+    if provider_code and intent.provider != provider_code:
+        raise PaymentIntent.DoesNotExist
+    provider = _provider_for(intent.provider)
+    if intent.provider == PaymentIntent.Provider.FLUTTERWAVE:
+        transaction_id = transaction_id or intent.provider_reference
+    result = provider.verify_transaction(reference, transaction_id=transaction_id)
+    if (
+        intent.provider == PaymentIntent.Provider.FLUTTERWAVE
+        and not intent.provider_reference
+        and result.get("transaction_id") is not None
+    ):
+        _verified_amount_matches(intent, result)
+        intent.provider_reference = str(result["transaction_id"])
+        intent.save(update_fields=["provider_reference", "updated_at"])
     return apply_verified_deposit(reference=reference, result=result)

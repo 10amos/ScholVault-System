@@ -19,16 +19,23 @@ class PlatformWebhookPagination(LimitOffsetPagination):
     max_limit = 100
 
 
-def _paystack_configuration():
-    secret_key = settings.PAYSTACK_SECRET_KEY.strip()
-    if settings.PAYMENT_PROVIDER != PaymentIntent.Provider.PAYSTACK:
+def _provider_configuration(provider_code):
+    if provider_code == PaymentIntent.Provider.PAYSTACK:
+        secret_key = settings.PAYSTACK_SECRET_KEY.strip()
+        test_key_prefix = "sk_test_"
+        live_key_prefix = "sk_live_"
+    else:
+        secret_key = settings.FLUTTERWAVE_SECRET_KEY.strip()
+        test_key_prefix = "FLWSECK_TEST-"
+        live_key_prefix = "FLWSECK-"
+    if settings.PAYMENT_PROVIDER != provider_code:
         state = "NOT_SELECTED"
     elif not secret_key or secret_key.startswith("replace-with-"):
         state = "NOT_CONFIGURED"
-    elif secret_key.startswith("sk_live_"):
-        state = "LIVE_KEY_BLOCKED"
-    elif secret_key.startswith("sk_test_"):
+    elif secret_key.startswith(test_key_prefix):
         state = "SANDBOX_CONFIGURED"
+    elif secret_key.startswith(live_key_prefix):
+        state = "LIVE_KEY_BLOCKED"
     else:
         state = "KEY_FORMAT_REVIEW"
     return {
@@ -38,14 +45,21 @@ def _paystack_configuration():
 
 
 def _provider_rows():
-    paystack = _paystack_configuration()
     return [
         {
             "key": "PAYSTACK",
             "name": "Paystack Checkout",
             "implemented": True,
             "environment": "Sandbox only",
-            **paystack,
+            **_provider_configuration(PaymentIntent.Provider.PAYSTACK),
+            "capability": "Parent wallet deposits",
+        },
+        {
+            "key": "FLUTTERWAVE",
+            "name": "Flutterwave Checkout",
+            "implemented": True,
+            "environment": "Sandbox only",
+            **_provider_configuration(PaymentIntent.Provider.FLUTTERWAVE),
             "capability": "Parent wallet deposits",
         },
         {
@@ -76,7 +90,6 @@ class PlatformPaymentOverviewView(APIView):
         now = timezone.now()
         since = now - timedelta(hours=24)
         verified_deposits = PaymentIntent.objects.filter(
-            provider=PaymentIntent.Provider.PAYSTACK,
             status=PaymentIntent.Status.SUCCESSFUL,
             verified_at__gte=since,
         )
@@ -161,9 +174,13 @@ class PlatformPaymentOverviewView(APIView):
         return Response(
             {
                 "summary": {
-                    "supported_rails": 1,
-                    "configured_rails": int(
-                        _paystack_configuration()["state"] == "SANDBOX_CONFIGURED"
+                    "supported_rails": sum(
+                        row["implemented"] for row in _provider_rows()
+                    ),
+                    "configured_rails": sum(
+                        row["state"] == "SANDBOX_CONFIGURED"
+                        for row in _provider_rows()
+                        if row["implemented"]
                     ),
                     "verified_deposits_24h_count": deposit_totals["count"],
                     "verified_deposits_24h_amount": format(

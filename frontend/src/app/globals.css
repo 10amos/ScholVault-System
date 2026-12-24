@@ -111,13 +111,8 @@ html.dark .bg-red-50 {
   background-color: #3a2028;
 }
 
-html.dark .bg-red-100 {
-  background-color: #4a2028;
-}
-
 html.dark .text-red-800,
-html.dark .text-red-700,
-html.dark .text-red-900 {
+html.dark .text-red-700 {
   color: #ffb4ab;
 }
 

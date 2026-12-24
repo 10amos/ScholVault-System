@@ -6,6 +6,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.notifications.views import ContactInquiryView
+
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
@@ -15,6 +17,7 @@ def health_check(request):
 
 api_v1_urlpatterns = [
     path("health/", health_check, name="health"),
+    path("contact/", ContactInquiryView.as_view(), name="contact-inquiry"),
     path("auth/", include("apps.accounts.auth_urls")),
     path("accounts/", include("apps.accounts.urls")),
     path("schools/", include("apps.schools.urls")),

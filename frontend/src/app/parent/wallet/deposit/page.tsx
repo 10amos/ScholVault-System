@@ -29,7 +29,10 @@ export default function WalletDepositPage() {
         const query = new URLSearchParams(window.location.search);
         const reference = query.get("reference");
         if (reference) {
-          const verified = await verifyPayment(reference);
+          const verified = await verifyPayment(
+            reference,
+            query.get("transaction_id"),
+          );
           if (active) {
             setPayment(verified);
             setLoading(false);
@@ -177,15 +180,15 @@ export default function WalletDepositPage() {
             />
           </label>
           <p className="text-sm text-slate-500">
-            Checkout is hosted by Paystack. Do not share your card PIN or
-            one-time passcode with ScholVault.
+            Checkout is hosted by the selected payment provider. Do not share
+            your card PIN or one-time passcode with ScholVault.
           </p>
           <button
             className="rounded-md bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60"
             disabled={saving}
             type="submit"
           >
-            {saving ? "Connecting to Paystack…" : "Continue to secure checkout"}
+            {saving ? "Connecting to checkout…" : "Continue to secure checkout"}
           </button>
         </form>
       )}

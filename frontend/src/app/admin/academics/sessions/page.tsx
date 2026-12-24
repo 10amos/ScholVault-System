@@ -1,5 +1,7 @@
 import { ResourcePage } from "@/features/management/ResourcePage";
 
+export const instant = false;
+
 export default function AcademicSessionsPage() {
   return (
     <ResourcePage

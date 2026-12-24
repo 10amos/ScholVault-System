@@ -4,6 +4,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env(
@@ -140,6 +141,7 @@ REST_FRAMEWORK = {
         "payment_status": "30/minute",
         "wallet_invoice_payment": "10/minute",
         "refund_request": "5/hour",
+        "contact": env("CONTACT_EMAIL_THROTTLE_RATE", default="5/hour"),
     },
 }
 CACHES = {
@@ -193,20 +195,45 @@ SIMPLE_JWT = {
     "UPDATE_LAST_LOGIN": True,
 }
 
-EMAIL_BACKEND = env(
-    "EMAIL_BACKEND",
-    default=(
-        "django.core.mail.backends.filebased.EmailBackend"
-        if DEBUG
-        else "django.core.mail.backends.smtp.EmailBackend"
-    ),
+EMAIL_PROVIDER = (
+    env(
+        "EMAIL_PROVIDER",
+        default="FILE" if DEBUG else "RESEND",
+    )
+    .strip()
+    .upper()
 )
 EMAIL_FILE_PATH = env("EMAIL_FILE_PATH", default=str(BASE_DIR / "dev-emails"))
-EMAIL_HOST = env("EMAIL_HOST", default="")
-EMAIL_PORT = env.int("EMAIL_PORT", default=587)
-EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
-EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
-EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+RESEND_API_KEY = env("RESEND_API_KEY", default="")
+CONTACT_INQUIRY_RECIPIENT = env("CONTACT_INQUIRY_RECIPIENT", default="").strip()
+if EMAIL_PROVIDER == "RESEND":
+    if not RESEND_API_KEY:
+        raise ImproperlyConfigured(
+            "RESEND_API_KEY is required when EMAIL_PROVIDER is RESEND."
+        )
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = "smtp.resend.com"
+    EMAIL_PORT = env.int("RESEND_SMTP_PORT", default=587)
+    EMAIL_HOST_USER = "resend"
+    EMAIL_HOST_PASSWORD = RESEND_API_KEY
+    EMAIL_USE_TLS = True
+    EMAIL_USE_SSL = False
+elif EMAIL_PROVIDER in {"FILE", "SMTP"}:
+    EMAIL_BACKEND = env(
+        "EMAIL_BACKEND",
+        default=(
+            "django.core.mail.backends.filebased.EmailBackend"
+            if EMAIL_PROVIDER == "FILE"
+            else "django.core.mail.backends.smtp.EmailBackend"
+        ),
+    )
+    EMAIL_HOST = env("EMAIL_HOST", default="")
+    EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+    EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+    EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+else:
+    raise ImproperlyConfigured("EMAIL_PROVIDER must be FILE, SMTP, or RESEND.")
 DEFAULT_FROM_EMAIL = env(
     "DEFAULT_FROM_EMAIL", default="ScholVault <no-reply@localhost>"
 )
@@ -234,6 +261,8 @@ PAYMENT_PROVIDER = env(
     default="PAYSTACK",
 ).upper()
 PAYSTACK_SECRET_KEY = env("PAYSTACK_SECRET_KEY", default="")
+FLUTTERWAVE_SECRET_KEY = env("FLUTTERWAVE_SECRET_KEY", default="")
+FLUTTERWAVE_SECRET_HASH = env("FLUTTERWAVE_SECRET_HASH", default="")
 PAYMENT_LIVE_PROCESSING_ENABLED = False
 PAYSTACK_API_BASE_URL = env(
     "PAYSTACK_API_BASE_URL",

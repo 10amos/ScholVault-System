@@ -183,6 +183,54 @@ class DatabaseFoundationTests(TestCase):
         self.assertEqual(school_response.data[0]["id"], str(self.school.pk))
         self.assertEqual(detail.status_code, 404)
 
+    def test_platform_superuser_must_select_school_before_creating_session(self):
+        other_school = create_school(name="South School", school_code="SOUTH")
+        superuser = User.objects.create_superuser(
+            email="platform@scholvault.test",
+            password="test-password",
+        )
+        client = APIClient()
+        client.force_authenticate(superuser)
+
+        available_schools = client.get("/api/v1/schools/")
+        missing_school = client.post(
+            "/api/v1/academics/sessions/",
+            {
+                "name": "2027/2028",
+                "start_date": "2027-01-01",
+                "end_date": "2027-12-31",
+            },
+            format="json",
+        )
+        select_school = client.post(
+            "/api/v1/auth/me/active-school/",
+            {"school_id": str(self.school.pk)},
+            format="json",
+        )
+        created_session = client.post(
+            "/api/v1/academics/sessions/",
+            {
+                "name": "2027/2028",
+                "start_date": "2027-01-01",
+                "end_date": "2027-12-31",
+            },
+            format="json",
+        )
+
+        self.assertEqual(available_schools.status_code, 200)
+        self.assertEqual(
+            {school["id"] for school in available_schools.data},
+            {str(self.school.pk), str(other_school.pk)},
+        )
+        self.assertEqual(missing_school.status_code, 400)
+        self.assertEqual(
+            str(missing_school.data["school"]),
+            "Select an active school before creating an academic session.",
+        )
+        self.assertEqual(select_school.status_code, 200)
+        self.assertEqual(created_session.status_code, 201)
+        self.assertEqual(str(created_session.data["school"]), str(self.school.pk))
+
     def test_school_profile_and_settings_are_active_school_scoped(self):
         client = APIClient()
         client.force_authenticate(self.admin)
@@ -295,6 +343,13 @@ class DatabaseFoundationTests(TestCase):
             format="json",
         )
         self.assertEqual(parent.status_code, 201, parent.data)
+        parent_list = client.get("/api/v1/parents/")
+        parent_choice = next(
+            item for item in parent_list.data if item["id"] == parent.data["id"]
+        )
+        self.assertEqual(parent_choice["email"], second_parent_user.email)
+        self.assertIn("first_name", parent_choice)
+        self.assertIn("email_verified", parent_choice)
         link = client.post(
             f"/api/v1/parents/{parent.data['id']}/link-student/",
             {

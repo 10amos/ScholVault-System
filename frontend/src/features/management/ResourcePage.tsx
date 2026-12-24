@@ -10,9 +10,14 @@ type Row = Record<string, unknown> & { id?: string };
 export type ResourceField = {
   key: string;
   label: string;
-  type?: "text" | "email" | "date" | "number" | "textarea" | "boolean";
+  type?:
+    "text" | "email" | "date" | "number" | "textarea" | "boolean" | "select";
   required?: boolean;
   placeholder?: string;
+  step?: string;
+  min?: string;
+  options?: Array<{ value: string; label: string; parentValue?: string }>;
+  dependsOn?: string;
 };
 
 type ResourcePageProps = {
@@ -77,9 +82,7 @@ export function ResourcePage({
         query.set("search", search.trim());
       }
       const separator = endpoint.includes("?") ? "&" : "?";
-      return apiRequest<unknown>(
-        `${endpoint}${separator}${query.toString()}`,
-      );
+      return apiRequest<unknown>(`${endpoint}${separator}${query.toString()}`);
     };
     fetchRows()
       .then((response) => {
@@ -149,6 +152,18 @@ export function ResourcePage({
     }
   }
 
+  function updateField(key: string, value: string) {
+    setForm((current) => {
+      const updated = { ...current, [key]: value };
+      for (const field of fields) {
+        if (field.dependsOn === key) {
+          updated[field.key] = "";
+        }
+      }
+      return updated;
+    });
+  }
+
   return (
     <section className="space-y-6">
       <div>
@@ -169,54 +184,74 @@ export function ResourcePage({
           <h2 className="text-lg font-semibold text-slate-900 md:col-span-2">
             Add record
           </h2>
-          {fields.map((field) => (
-            <label
-              className="grid gap-1 text-sm font-medium text-slate-700"
-              key={field.key}
-            >
-              {field.label}
-              {field.type === "textarea" ? (
-                <textarea
-                  className="min-h-24 rounded-md border border-slate-300 px-3 py-2 font-normal"
-                  placeholder={field.placeholder}
-                  required={field.required}
-                  value={form[field.key] ?? ""}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      [field.key]: event.target.value,
-                    }))
-                  }
-                />
-              ) : field.type === "boolean" ? (
-                <input
-                  checked={form[field.key] === "true"}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      [field.key]: String(event.target.checked),
-                    }))
-                  }
-                  required={field.required}
-                  type="checkbox"
-                />
-              ) : (
-                <input
-                  className="rounded-md border border-slate-300 px-3 py-2 font-normal"
-                  placeholder={field.placeholder}
-                  required={field.required}
-                  type={field.type ?? "text"}
-                  value={form[field.key] ?? ""}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      [field.key]: event.target.value,
-                    }))
-                  }
-                />
-              )}
-            </label>
-          ))}
+          {fields.map((field) => {
+            const options = (field.options ?? []).filter(
+              (option) =>
+                !field.dependsOn ||
+                option.parentValue === form[field.dependsOn],
+            );
+            return (
+              <label
+                className="grid gap-1 text-sm font-medium text-slate-700"
+                key={field.key}
+              >
+                {field.label}
+                {field.type === "textarea" ? (
+                  <textarea
+                    className="min-h-24 rounded-md border border-slate-300 px-3 py-2 font-normal"
+                    placeholder={field.placeholder}
+                    required={field.required}
+                    value={form[field.key] ?? ""}
+                    onChange={(event) =>
+                      updateField(field.key, event.target.value)
+                    }
+                  />
+                ) : field.type === "select" ? (
+                  <select
+                    className="rounded-md border border-slate-300 bg-white px-3 py-2 font-normal disabled:cursor-not-allowed disabled:bg-slate-100"
+                    disabled={!options.length}
+                    required={field.required}
+                    value={form[field.key] ?? ""}
+                    onChange={(event) =>
+                      updateField(field.key, event.target.value)
+                    }
+                  >
+                    <option value="">
+                      {field.placeholder ??
+                        `Select ${field.label.toLowerCase()}`}
+                    </option>
+                    {options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : field.type === "boolean" ? (
+                  <input
+                    checked={form[field.key] === "true"}
+                    onChange={(event) =>
+                      updateField(field.key, String(event.target.checked))
+                    }
+                    required={field.required}
+                    type="checkbox"
+                  />
+                ) : (
+                  <input
+                    className="rounded-md border border-slate-300 px-3 py-2 font-normal"
+                    min={field.min}
+                    placeholder={field.placeholder}
+                    required={field.required}
+                    step={field.step}
+                    type={field.type ?? "text"}
+                    value={form[field.key] ?? ""}
+                    onChange={(event) =>
+                      updateField(field.key, event.target.value)
+                    }
+                  />
+                )}
+              </label>
+            );
+          })}
           <div className="flex items-center gap-3 md:col-span-2">
             <button
               className="rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
@@ -252,7 +287,10 @@ export function ResourcePage({
           </label>
         </div>
         {error && (
-          <p className="m-4 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">
+          <p
+            className="m-4 rounded-md bg-red-50 p-3 text-sm text-red-800"
+            role="alert"
+          >
             {error}
           </p>
         )}
@@ -302,7 +340,8 @@ export function ResourcePage({
         {!loading && total > 0 && (
           <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3">
             <p className="text-sm text-slate-600">
-              Showing {offset + 1}–{Math.min(offset + rows.length, total)} of {total}
+              Showing {offset + 1}–{Math.min(offset + rows.length, total)} of{" "}
+              {total}
             </p>
             <div className="flex gap-2">
               <button

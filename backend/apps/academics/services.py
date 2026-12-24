@@ -81,6 +81,10 @@ def set_current_academic_session(*, school, session_id, actor=None):
 @transaction.atomic
 def create_term(*, school, academic_session, actor=None, **fields):
     _authorize(actor, school)
+    if academic_session.school_id != school.pk:
+        raise ValidationError(
+            {"academic_session": "Choose a session from the active school."}
+        )
     term = Term(
         school=school,
         academic_session=academic_session,

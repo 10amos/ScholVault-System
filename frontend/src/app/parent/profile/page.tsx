@@ -1,5 +1,7 @@
-import { RecordDetail } from "@/features/management/RecordDetail";
+import { ParentProfileForm } from "@/features/management/ParentProfileForm";
+
+export const instant = false;
 
 export default function ParentProfilePage() {
-  return <RecordDetail endpoint="/auth/me/" title="My profile" />;
+  return <ParentProfileForm />;
 }

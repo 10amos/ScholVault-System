@@ -5,6 +5,14 @@ from apps.parents.models import Parent, ParentStudentRelationship
 
 
 class ParentSerializer(ReadOnlyModelSerializer):
+    first_name = serializers.CharField(source="user.first_name", read_only=True)
+    last_name = serializers.CharField(source="user.last_name", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+    email_verified = serializers.BooleanField(
+        source="user.email_verified",
+        read_only=True,
+    )
+
     class Meta:
         model = Parent
         fields = "__all__"
@@ -76,6 +84,10 @@ class ParentInvitationRequestSerializer(serializers.Serializer):
     relationship_type = serializers.ChoiceField(
         choices=ParentStudentRelationship.RelationshipType.choices,
     )
+
+
+class ParentInvitationResendSerializer(serializers.Serializer):
+    email = serializers.EmailField()
 
 
 class ParentStudentRelationshipSerializer(ReadOnlyModelSerializer):

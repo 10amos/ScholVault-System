@@ -18,6 +18,20 @@ class FeeCategoryWriteSerializer(serializers.ModelSerializer):
 
 
 class FeeStructureSerializer(ReadOnlyModelSerializer):
+    academic_session_name = serializers.CharField(
+        source="academic_session.name",
+        read_only=True,
+    )
+    term_name = serializers.CharField(source="term.name", read_only=True)
+    class_level_name = serializers.CharField(
+        source="class_level.name",
+        read_only=True,
+    )
+    fee_category_name = serializers.CharField(
+        source="fee_category.name",
+        read_only=True,
+    )
+
     class Meta:
         model = FeeStructure
         fields = "__all__"
